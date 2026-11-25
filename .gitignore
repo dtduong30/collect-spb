@@ -13,3 +13,4 @@ context-art-pulse/.env*
 !context-art-pulse/.env.example
 context-art-pulse/raw/import-report.json
 context-art-pulse/public/sw-manifest.js
+quote-vault/data/
