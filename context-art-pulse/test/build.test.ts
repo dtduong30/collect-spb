@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { build, personId, similar } from '../lib/build';
+import { fromSql, toSql } from '../lib/types';
+import type { RawLine } from '../lib/parse';
+
+const now = new Date('2026-11-26T00:00:00Z');
+const L = (t: string, o: Partial<RawLine> = {}): RawLine => ({ src: 'notepad-a', grp: 'main', nsfw: null, tags: [], t, ...o });
+
+describe('build', () => {
+  it('mirror urls merge into one item with both sources', () => {
+    const r = build([L('https://www.porn93.vip/v/1/?utm_source=x a'), L('https://porn93.cc/v/1 b')], now);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].sources).toHaveLength(2);
+    expect(r.items[0].tags.sort()).toEqual(['t_a', 't_b']);
+    expect(r.stats.merged).toBe(1);
+  });
+  it('same code merges', () => {
+    const r = build([L('abc-123'), L('ABC123')], now);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].code).toBe('ABC-123');
+  });
+  it('people collapse by folded key', () => {
+    const r = build([L('https://ex1.test/v/1 - Kayden kross'), L('https://ex1.test/v/2 - Kayden Kross')], now);
+    expect(r.people.map((p) => p.id)).toEqual(['p_kaydenkross']);
+    expect(personId('Kayden Kross')).toBe('p_kaydenkross');
+    expect(r.items.every((i) => i.people[0] === 'p_kaydenkross')).toBe(true);
+  });
+  it('spelling with diacritics wins', () => {
+    const r = build([L('https://ex1.test/v/1 - vu to'), L('https://ex1.test/v/2 - vú to')], now);
+    expect(r.tags).toHaveLength(1);
+    expect(r.tags[0]).toMatchObject({ id: 't_vuto', name: 'vú to', grp: 'body' });
+  });
+  it('added_at: discord ts, later notepad line is newer', () => {
+    const ts = '2025-05-27T09:10:38.208000+00:00';
+    const r = build([L('https://ex1.test/v/1 a'), L('https://ex1.test/v/2 b'), L('https://ex1.test/v/3 c', { src: 'discord', ts })], now);
+    const at = (u: string) => r.items.find((i) => i.url === u)!.addedAt;
+    expect(at('https://ex1.test/v/2') > at('https://ex1.test/v/1')).toBe(true);
+    expect(new Date(at('https://ex1.test/v/3')).toISOString()).toBe(new Date(ts).toISOString());
+  });
+  it('suggestions: typos yes, combos no', () => {
+    expect(similar('Mia Malkova', 'Mia Malcova')).toBeGreaterThanOrEqual(0.72);
+    const r = build([L('https://ex1.test/v/1 - Mia Malkova'), L('https://ex1.test/v/2 - Mia Malcova'),
+      L('https://ex1.test/v/3 đít to'), L('https://ex1.test/v/4 đít to vú to')], now);
+    expect(r.suggestions).toContainEqual(expect.objectContaining({ kind: 'person', a: 'p_miamalkova', b: 'p_miamalcova' }));
+    expect(r.suggestions.some((s) => s.kind === 'tag')).toBe(false);
+  });
+  it('bare person-name lines become people, not items', () => {
+    const r = build([L('Jane Roe'), L('https://ex1.test/v/1 a')], now);
+    expect(r.items).toHaveLength(1);
+    expect(r.people.map((p) => p.id)).toEqual(['p_janeroe']);
+  });
+  it('ids are deterministic across runs', () => {
+    const a = build([L('https://ex1.test/v/1 a')], now), b = build([L('https://ex1.test/v/1 a')], new Date());
+    expect(a.items[0].id).toBe(b.items[0].id);
+    expect(a.items[0].id).toMatch(/^i_[0-9a-z]{26}$/);
+  });
+  it('entities: sites, collections, inbox stats', () => {
+    const r = build([L('https://ex1.test/v/1 a', { grp: 'Lost tape' }), L('-')], now);
+    expect(r.sites).toEqual([expect.objectContaining({ id: 's_ex1', domains: ['ex1.test'], nsfw: true })]);
+    expect(r.collections.map((c) => c.name).sort()).toEqual(['Lost tape', 'notepad-a']);
+    expect(r.stats.inbox).toEqual({ 'Không rõ là gì': 1 });
+  });
+  it('toSql / fromSql round trip', () => {
+    const it0 = build([L('https://ex1.test/v/1 a')], now).items[0];
+    const row = toSql('items', it0);
+    expect(row).toHaveProperty('url_canon');
+    expect(fromSql('items', { ...row, sources: JSON.parse(row.sources as string) })).toEqual(it0);
+  });
+});

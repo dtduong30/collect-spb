@@ -12,7 +12,7 @@ export type Source = { origin: string; group: string; raw: string; pos?: number 
 export type Draft = {
   kind: Kind; title: string; url: string; code: string; people: string[]; tags: string[];
   status: Status; progress: string; nsfw: boolean; secret: boolean; collection: string;
-  sources: Source[]; ts: string | null; titleFromSlug: boolean; flag?: boolean; maybe?: boolean;
+  sources: Source[]; ts: string | null; titleFromSlug: boolean; flag?: boolean; maybe?: boolean; note?: string;
 };
 
 const cleanName = (s: string) => (s || '').replace(/[^\p{L}\p{N}\s\-.:/!&']/gu, '').replace(/:$/, '').trim();
@@ -114,6 +114,7 @@ export function parseLine(r: RawLine): Draft {
     const prog = notes.find((n) => /t[aậ]p\s*\d|\d+p\d+/i.test(n));
     if (prog) { it.progress = prog; it.status ||= 'Đang xem'; }
     it.url = (notes.join(' ').match(URL_RE) || [''])[0];
+    if (notes.length) it.note = notes.join('\n');
     return it;
   }
   let desc = '';
