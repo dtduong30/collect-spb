@@ -37,6 +37,12 @@ describe('applyAndPull', () => {
     expect(skew.rejected).toEqual([]);
     expect(pulled(skew, 'a')[0].title).toBe('incoming');
   });
+  it('a future updated_at (device clock ahead) wins, by design', async () => {
+    const db = await testDb();
+    await push(db, [item('a', { title: 'clock ahead', updatedAt: at(24 * 60) })]);
+    const r = await push(db, [item('a', { title: 'correct clock, later edit', updatedAt: at(10) })]);
+    expect(pulled(r, 'a')[0]).toMatchObject({ title: 'clock ahead', updatedAt: at(24 * 60) });
+  });
   it('a delete propagates as a row', async () => {
     const db = await testDb();
     const a = await push(db, [item('a')]);

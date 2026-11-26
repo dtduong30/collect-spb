@@ -19,6 +19,8 @@ function columns(table: Table, row: Row): [string[], unknown[]] {
 }
 
 /** LWW upsert: written when incoming updated_at >= stored (tie keeps incoming). Returns 'inserted' | 'updated' | 'ignored'. */
+// ponytail: trusts the device clock, so a device whose clock runs ahead wins every later edit until real time passes it
+// (single user, accepted in §6.4). Upgrade: clamp incoming updated_at to least(updated_at, server now()) before comparing.
 async function write(q: Q, table: Table, row: Row, override: Record<string, unknown> = {}) {
   const [cols, vals] = columns(table, row);
   for (const [k, v] of Object.entries(override)) { const i = cols.indexOf(k); if (i < 0) { cols.push(k); vals.push(v); } else vals[i] = v; }
