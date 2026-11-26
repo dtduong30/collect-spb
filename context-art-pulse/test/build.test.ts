@@ -66,4 +66,16 @@ describe('build', () => {
     expect(row).toHaveProperty('url_canon');
     expect(fromSql('items', { ...row, sources: JSON.parse(row.sources as string) })).toEqual(it0);
   });
+  it('titles with no [a-z0-9] stay separate items', () => {
+    const q = { grp: 'Context tìm sau' };
+    const r = build([L('三上悠亜', q), L('河北彩花', q), L('かき', q), L('がき', q), L('🇻🇳'), L('🔞 🇻🇳'), L('----'), L('||')], now);
+    expect(r.items.map((i) => i.title).sort()).toEqual(['----', '||', 'かき', 'がき', '三上悠亜', '河北彩花', '🇻🇳', '🔞 🇻🇳'].sort());
+    expect(r.stats.merged).toBe(0);
+  });
+  it('same non-Latin title still merges; Latin dedupe unchanged', () => {
+    const q = { grp: 'Context tìm sau' };
+    expect(build([L('三上悠亜', q), L('三上悠亜 ', q)], now).items).toHaveLength(1);
+    expect(build([L('🇻🇳'), L('🇻🇳')], now).items).toHaveLength(1);
+    expect(build([L('Đít To!', q), L('dit to', q)], now).items).toHaveLength(1);
+  });
 });

@@ -172,4 +172,6 @@ export function inboxReason(d: Draft): string {
   return '';
 }
 
-export const itemKey = (d: Draft): string => (d.url ? 'u:' + canonUrl(d.url) : d.code ? 'c:' + d.code : d.kind + ':' + key(d.title));
+// a title with no letters/digits (emoji, punctuation) falls back to its folded text so different lines stay apart
+const titleKey = (t: string) => key(t) || fold(t).replace(/\s+/g, ' ').trim();
+export const itemKey = (d: Draft): string => (d.url ? 'u:' + canonUrl(d.url) : d.code ? 'c:' + d.code : d.kind + ':' + titleKey(d.title));

@@ -9,6 +9,9 @@ describe('fold', () => {
   it('strips marks, đ, case', () => {
     expect(fold('Vú TO Đẹp')).toBe('vu to dep');
     expect(key('Kayden kross')).toBe('kaydenkross');
+    expect(key('Vú TO, Đẹp!')).toBe('vutodep');
+    expect(key('三上 悠亜')).toBe('三上悠亜');
+    expect(key('がき')).not.toBe(key('かき'));
   });
 });
 
