@@ -1,0 +1,103 @@
+'use client';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '@/lib/local';
+import * as mode from '@/lib/mode';
+import { buildIndex, search } from '@/lib/search';
+import { startSyncTriggers } from '@/lib/sync-client';
+import type { Collection, Person, Site, Tag } from '@/lib/types';
+import Detail from './Detail';
+import Header from './Header';
+import ItemList from './ItemList';
+import TabBar, { type Tab } from './TabBar';
+import Xem from './Xem';
+
+export type Ctx = { people: Map<string, Person>; tags: Map<string, Tag>; sites: Map<string, Site>; collections: Map<string, Collection> };
+
+// Tasks 11–12 replace these.
+const LATER: Record<Exclude<Tab, 'xem'>, string> = { nguoi: 'Người: sắp có.', nguon: 'Nguồn: sắp có.', hopthu: 'Hộp thư: sắp có.' };
+const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
+
+export default function App() {
+  const m = useSyncExternalStore(mode.subscribe, mode.getSnapshot, mode.getSnapshot);
+  const items = useLiveQuery(() => db.items.toArray(), [], []);
+  const people = useLiveQuery(() => db.people.toArray(), [], []);
+  const tags = useLiveQuery(() => db.tags.toArray(), [], []);
+  const sites = useLiveQuery(() => db.sites.toArray(), [], []);
+  const collections = useLiveQuery(() => db.collections.toArray(), [], []);
+  const [tab, setTab] = useState<Tab>('xem');
+  const [q, setQ] = useState('');
+  const [selId, setSelId] = useState<string | null>(null);
+  const qRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => startSyncTriggers(), []);
+  useEffect(() => {
+    const touch = () => mode.touch();
+    const idle = () => mode.checkIdle(); // timers stop while a PWA is suspended
+    const key = (e: KeyboardEvent) => {
+      touch();
+      const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
+      if (e.key === '/' && !typing) { e.preventDefault(); qRef.current?.focus(); }
+      if (e.key === 'Escape' && !typing) setSelId(null);
+    };
+    addEventListener('pointerdown', touch);
+    addEventListener('keydown', key);
+    addEventListener('focus', idle);
+    document.addEventListener('visibilitychange', idle);
+    return () => {
+      removeEventListener('pointerdown', touch); removeEventListener('keydown', key);
+      removeEventListener('focus', idle); document.removeEventListener('visibilitychange', idle);
+    };
+  }, []);
+
+  const ctx: Ctx = useMemo(() => ({ people: byId(people), tags: byId(tags), sites: byId(sites), collections: byId(collections) }), [people, tags, sites, collections]);
+  // `m` in deps: visible() reads the mode, so lists and search re-run when it changes.
+  const vis = useMemo(() => items.filter(mode.visible), [items, m]);
+  // ponytail: full rebuild on any change (~1k items, a few ms); switch to updateIndex if typing lags.
+  const ix = useMemo(() => buildIndex(items, ctx), [items, ctx]);
+  const results = useMemo(() => (q.trim() ? search(ix, q, mode.visible) : null), [ix, q, m]);
+
+  // Locking (or a sync deleting the row) closes a detail that is no longer visible.
+  const sel = selId ? vis.find((i) => i.id === selId) : undefined;
+  useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
+
+  const go = (t: Tab) => { setTab(t); setQ(''); if (innerWidth < 900) setSelId(null); };
+  const list = { ctx, selId, onSelect: setSelId };
+
+  return (
+    <>
+      <header>
+        <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} />
+        <TabBar tab={tab} onTab={go} />
+      </header>
+      <div className="wrap">
+        <main>
+          {results ? (
+            <div className="fade">
+              {results.people.length > 0 && (
+                <>
+                  <h3 className="sec"><span>Người · {results.people.length}</span></h3>
+                  <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => go('nguoi')}>{p.name}</button>)}</div>
+                </>
+              )}
+              {results.watch.length > 0 && <><h3 className="sec"><span>Xem · {results.watch.length}</span></h3><ItemList items={results.watch.slice(0, 30)} {...list} /></>}
+              {results.source.length > 0 && <><h3 className="sec"><span>Nguồn · {results.source.length}</span></h3><ItemList items={results.source.slice(0, 15)} {...list} /></>}
+              {!results.people.length && !results.watch.length && !results.source.length && (
+                <div className="empty">Không thấy “{q}”{m.mode === 'sfw' ? ' trong chế độ SFW' : ''}.</div>
+              )}
+            </div>
+          ) : tab === 'xem' ? (
+            <Xem items={vis} tags={tags} {...list} />
+          ) : (
+            <p className="empty">{LATER[tab]}</p>
+          )}
+        </main>
+        {sel && (
+          <aside className="detail">
+            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onGo={go} />
+          </aside>
+        )}
+      </div>
+    </>
+  );
+}

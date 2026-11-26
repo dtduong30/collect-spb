@@ -1,0 +1,80 @@
+/* Ported look from the prototype (app.html). No backdrop-filter anywhere: the mobile tab bar is position:fixed inside the header. */
+:root{--bg:#14181c;--s1:#1b2127;--s2:#232b33;--line:#2a323c;--tx:#dde5ec;--mu:#8a9bab;--dim:#5a6878;
+  --green:#00e054;--orange:#ff8000;--blue:#40bcf4;--red:#ff5a5f}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.5}
+a{color:var(--blue);text-decoration:none;word-break:break-all}
+.mu{color:var(--mu)}.dim{color:var(--dim)}
+.fade{animation:fade 150ms ease-out}@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}}
+
+header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.hrow{max-width:1180px;margin:0 auto;display:flex;gap:12px;align-items:center;padding:12px 20px}
+.brand{font-size:18px;font-weight:700;white-space:nowrap}.brand b{color:var(--green)}
+.q{flex:1;min-width:0;min-height:44px;background:var(--s2);border:1px solid transparent;border-radius:10px;padding:10px 14px;outline:none}
+.q:focus{border-color:var(--mu)}
+.addb{background:var(--green);color:#08170c;border:0;border-radius:10px;width:44px;height:44px;font-size:26px;line-height:1;flex:none;font-weight:600}
+.mode{min-height:44px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:0 14px;font-size:14px;white-space:nowrap;color:var(--mu)}
+.mode.on{border-color:var(--red);color:var(--red)}
+.sync{width:44px;height:44px;border:0;padding:0;background:none;flex:none;display:grid;place-items:center}
+.sync i{width:11px;height:11px;border-radius:50%;background:var(--green)}
+.sync.off i{background:var(--orange)}
+nav.tabs{max-width:1180px;margin:0 auto;display:flex;gap:8px;padding:0 16px}
+nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:12px;min-height:44px;color:var(--mu);font-weight:600}
+nav.tabs button[aria-current]{color:var(--tx);border-color:var(--green)}
+
+.wrap{max-width:1180px;margin:0 auto;display:flex;gap:32px;padding:24px 20px 140px}
+main{flex:1;min-width:0}
+aside.detail{flex:0 0 440px;position:sticky;top:130px;align-self:flex-start;max-height:calc(100vh - 130px);overflow:auto}
+
+h3.sec{display:flex;justify-content:space-between;align-items:center;margin:32px 0 6px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:600}
+h3.sec:first-child{margin-top:4px}
+h3.sec button{background:none;border:0;color:var(--mu);font-size:14px;min-height:44px;padding:0;letter-spacing:0;text-transform:none}
+.row{display:flex;gap:14px;align-items:center;width:100%;min-height:60px;padding:8px 14px;margin:0 -14px;border:0;border-radius:8px;background:none;text-align:left;
+  content-visibility:auto;contain-intrinsic-size:auto 60px}
+.row:hover{background:var(--s1)}.row.sel{background:var(--s2)}
+.row .ic{width:30px;font-size:18px;text-align:center;color:var(--mu);flex:none}
+.row .t{flex:1;min-width:0}
+.row .t>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{font-size:14px;color:var(--mu)}
+.row .r{font-size:14px;color:var(--dim);white-space:nowrap}
+.st{color:var(--green)}
+.empty{color:var(--dim);padding:12px 0}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mu);font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.chip:hover{color:var(--tx);border-color:var(--mu)}
+.chip[aria-pressed=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.glabel{font-size:12px;color:var(--dim);width:84px;flex:none;text-transform:uppercase;letter-spacing:.06em}
+.back{background:none;border:0;color:var(--mu);min-height:44px;padding:0;margin-bottom:8px;font-size:15px}
+
+.det{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:24px}
+.det h2{margin:8px 0 12px;font-size:24px;line-height:1.3;word-break:break-word}
+.det dl{display:grid;grid-template-columns:96px 1fr;gap:10px 12px;margin:20px 0}
+.det dt{color:var(--dim);font-size:14px;padding-top:10px}.det dd{margin:0;min-width:0}
+.det dd.chips{margin:0}
+.det pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border-radius:8px;padding:10px;font-size:13px;color:var(--mu);margin:6px 0}
+.det summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.inp,.note{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;outline:none;min-height:44px}
+.note{min-height:110px;resize:vertical}
+.inp:focus,.note:focus{border-color:var(--mu)}
+.check{display:flex;gap:8px;align-items:center;min-height:44px}.check input{width:20px;height:20px}
+.btn{border:1px solid var(--line);background:var(--s2);border-radius:8px;padding:0 16px;min-height:44px;font-size:15px;white-space:nowrap}
+.btn.pri{background:var(--green);color:#08170c;border-color:var(--green);font-weight:600}
+.btn.warn{color:var(--red)}
+.x{float:right;background:none;border:0;color:var(--mu);font-size:26px;line-height:1;width:44px;height:44px;margin:-12px -12px 0 0}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:grid;place-items:center;z-index:50;padding:16px}
+.modal>form{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(340px,100%);text-align:center}
+.pin{font-size:26px;letter-spacing:.5em;text-align:center;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;outline:none;margin:12px 0}
+.modal .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.err{color:var(--red);font-size:14px}
+
+@media (max-width:899px){
+  aside.detail{position:fixed;inset:0;max-height:none;background:var(--bg);z-index:40;padding:12px;flex:none;overflow:auto}
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);justify-content:space-around;padding:0 0 env(safe-area-inset-bottom);z-index:30;gap:0}
+  nav.tabs button{border-bottom:0;border-top:2px solid transparent;padding:0 6px;font-size:15px;min-height:56px;flex:1}
+  .hrow{padding:10px 16px;gap:8px}.wrap{padding:16px 16px 100px}
+  .brand{display:none}
+}
