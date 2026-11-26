@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { write } from '@/lib/local';
+import { useRef, useState } from 'react';
+import { db, write } from '@/lib/local';
+import { applyEdit, type Drafts } from '@/lib/selectors';
 import { fold } from '@/lib/fold';
 import type { Item } from '@/lib/types';
 import type { Ctx } from './App';
@@ -27,7 +28,20 @@ type Props = { item: Item; ctx: Ctx; onClose: () => void; onGo: (t: Tab) => void
 export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
   const [note, setNote] = useState(it.note ?? '');
   const [progress, setProgress] = useState(it.progress ?? '');
-  const save = (c: Partial<Item>) => write('items', { ...it, ...c });
+  const [err, setErr] = useState('');
+  const dirty = useRef<Drafts>({}); // typed but not saved yet
+  // Read the stored row (the prop can be a render behind) and carry unsaved drafts, so a blur save
+  // followed at once by a button save can never revert each other.
+  const save = async (c: Partial<Item> = {}) => {
+    const drafts = dirty.current;
+    try {
+      const cur = await db.items.get(it.id);
+      if (!cur) return;
+      await write('items', applyEdit(cur, drafts, c));
+      if (dirty.current === drafts) dirty.current = {};
+      setErr('');
+    } catch { setErr('Không lưu được, thử lại.'); }
+  };
   const site = it.siteId ? ctx.sites.get(it.siteId) : undefined;
   const col = it.collectionId ? ctx.collections.get(it.collectionId) : undefined;
   const chip = (label: string, tab: Tab, key: string) => (
@@ -56,8 +70,8 @@ export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
           </dd></>
         )}
         <dt>Tiến độ</dt>
-        <dd><input className="inp" value={progress} placeholder="vd. 42:10, tập 3" onChange={(e) => setProgress(e.target.value)}
-          onBlur={() => { if (progress !== (it.progress ?? '')) save({ progress: progress.trim() || null }); }} /></dd>
+        <dd><input className="inp" value={progress} placeholder="vd. 42:10, tập 3" onChange={(e) => { setProgress(e.target.value); dirty.current = { ...dirty.current, progress: e.target.value }; }}
+          onBlur={() => { if (dirty.current.progress !== undefined) save(); }} /></dd>
         {site && <><dt>Nguồn</dt><dd className="chips">{chip(site.name, 'nguon', site.id)}</dd></>}
         {col && <><dt>Bộ sưu tập</dt><dd style={{ paddingTop: 10 }}>{col.name}</dd></>}
         <dt>Discord</dt>
@@ -70,7 +84,9 @@ export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
       </dl>
       <label className="dim" style={{ fontSize: 14, display: 'block', margin: '4px 0 6px' }} htmlFor="note">Ghi chú</label>
       <textarea id="note" className="note" value={note} placeholder="Ghi gì cũng được: cảnh hay ở phút 12, xem cùng ai, cảm nhận…"
-        onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== (it.note ?? '')) save({ note: note.trim() ? note : null }); }} />
+        onChange={(e) => { setNote(e.target.value); dirty.current = { ...dirty.current, note: e.target.value }; }}
+        onBlur={() => { if (dirty.current.note !== undefined) save(); }} />
+      {err && <p className="err" role="alert">{err}</p>}
       {it.sources.length > 0 && (
         <details style={{ marginTop: 12 }}>
           <summary className="dim" style={{ fontSize: 14 }}>Nguồn gốc ({it.sources.length})</summary>

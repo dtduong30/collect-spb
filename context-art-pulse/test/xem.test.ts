@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeSections, sortItems, tagFacets } from '../lib/selectors';
+import { applyEdit, homeSections, library, sortItems, tagFacets } from '../lib/selectors';
 import type { Item, Tag } from '../lib/types';
 
 const NOW = Date.parse('2026-11-26T12:00:00Z');
@@ -39,6 +39,27 @@ describe('homeSections', () => {
     ];
     const h = homeSections(items, NOW);
     expect([...h.doing, ...h.next, ...h.recent]).toEqual([]);
+  });
+
+  it('never shows secret items, even with the vault open', () => {
+    const items = [item({ secret: true, status: 'Sẽ xem' }), item({ secret: true, status: 'Đang xem' })];
+    const h = homeSections(items, NOW);
+    expect([...h.doing, ...h.next, ...h.recent, ...library(items)]).toEqual([]);
+  });
+});
+
+describe('applyEdit', () => {
+  it('keeps an unsaved note draft when a status click saves right after', () => {
+    const stale = item({ note: null, status: null });
+    const r = applyEdit(stale, { note: 'phút 12' }, { status: 'Đã xem' });
+    expect(r.note).toBe('phút 12');
+    expect(r.status).toBe('Đã xem');
+  });
+
+  it('merges onto the current row, normalises blank drafts, leaves clean fields alone', () => {
+    const cur = item({ note: 'cũ', progress: '10:00', archived: false });
+    const r = applyEdit(cur, { progress: '   ' }, { archived: true });
+    expect(r).toEqual({ ...cur, progress: null, archived: true });
   });
 });
 

@@ -5,8 +5,17 @@ import type { Item, Tag } from './types';
 /** Display title: the fetched title when the server found one. */
 export const titleOf = (it: Item) => it.fetchedTitle || it.title;
 
-/** Library = watch items that are live, kept and out of the inbox. */
-export const library = (items: Item[]) => items.filter((i) => i.type === 'watch' && !i.deletedAt && !i.archived && !i.inbox);
+/** Library = watch items that are live, kept, out of the inbox and not secret (secrets live only in the 🔒 vault). */
+export const library = (items: Item[]) => items.filter((i) => i.type === 'watch' && !i.deletedAt && !i.archived && !i.inbox && !i.secret);
+
+export type Drafts = { note?: string; progress?: string };
+/** Detail edit: the current stored row + unsaved text drafts + the change, so back-to-back saves never revert each other. */
+export function applyEdit(cur: Item, drafts: Drafts, c: Partial<Item>): Item {
+  const d: Partial<Item> = {};
+  if (drafts.note !== undefined) d.note = drafts.note.trim() ? drafts.note : null;
+  if (drafts.progress !== undefined) d.progress = drafts.progress.trim() || null;
+  return { ...cur, ...d, ...c };
+}
 
 export function sortItems(items: Item[], by: 'new' | 'az'): Item[] {
   if (by === 'az') {
