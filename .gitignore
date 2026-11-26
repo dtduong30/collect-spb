@@ -2,7 +2,7 @@
 .dev.vars
 .wrangler/
 
-# art-pulse: generated from raw dumps by extract.py
+# art-pulse: generated from raw dumps (extract.py, scripts/import.ts)
 context-art-pulse/raw/data.js
 
 # art-pulse
@@ -11,3 +11,4 @@ context-art-pulse/.next/
 context-art-pulse/.vercel/
 context-art-pulse/.env*
 !context-art-pulse/.env.example
+context-art-pulse/raw/import-report.json

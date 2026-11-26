@@ -1,0 +1,17 @@
+{
+  "guildId": "0",
+  "category": "demo",
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "channels": [
+    { "id": "c1", "name": "📍note-nsfw", "type": 0, "nsfw": true, "topic": null,
+      "messages": [{ "id": "m1", "ts": "2025-01-01T00:00:00+00:00", "content": "https://ex3.test/v/9 demo tag\n\nfc2 1234567", "attachments": [], "embeds": [] }],
+      "threads": [] },
+    { "id": "c2", "name": "🍿blockbuster-boulevard", "type": 15, "nsfw": false, "topic": null, "messages": [],
+      "availableTags": [{ "id": "g1", "name": "Đã xem" }, { "id": "g2", "name": "Hành động" }],
+      "threads": [{ "id": "th1", "name": "Demo Film", "archived": false, "appliedTags": ["g1", "g2"],
+        "messages": [{ "id": "m2", "ts": "2025-02-01T00:00:00+00:00", "content": "tập 2 5:43" }] }] },
+    { "id": "c3", "name": "pỏn-corn", "type": 15, "nsfw": true, "topic": null, "messages": [], "availableTags": [],
+      "threads": [{ "id": "th2", "name": "Alyx Star", "archived": false, "appliedTags": [],
+        "messages": [{ "id": "m3", "ts": "2025-03-01T00:00:00+00:00", "content": "https://ex4.test/v/7 demo" }] }] }
+  ]
+}
