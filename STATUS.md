@@ -1,19 +1,19 @@
-# STATUS (updated 2026-11-25)
+# STATUS (updated 2026-11-26)
 Side: personal
-Stage: 1 idea→spec (spec draft v2, chờ duyệt)
+Stage: 2 plan (plan viết xong, chờ duyệt)
 
 ## Now
 - collect Worker live: cron `$collect` mỗi 2h, Telegram báo khi lỗi.
-- context-art-pulse: brainstorm + 2 vòng prototype xong, spec v2 viết xong (đã qua builder check, Discord chọn phương án A).
+- context-art-pulse: spec v3 đã duyệt (2026-11-26), 14 tiêu chí nghiệm thu (thêm AC 14: chặn SSRF khi fetch title).
+- Plan: `docs/superpowers/plans/2026-11-26-art-pulse.md` (18 task, 4 milestone: data core → client/UI → title fetch → Discord).
 - Discord: đã tạo forum 🔍sites, 🔞sites-nsfw và thêm tag cho 2 forum phim.
-- Dữ liệu thô (862 dòng) ở `context-art-pulse/raw/`, đã commit (repo public, do chủ repo chọn).
+- Dữ liệu thô ở `context-art-pulse/raw/`, đã commit (repo giữ public, chủ repo chọn lại 2026-11-26).
 
 ## Next
-1. Máy mới: `git switch art-pulse`, chạy `extract.py` rồi mở prototype `app.html` (xem `context-art-pulse/README.md`).
-2. Duyệt spec `docs/superpowers/specs/2026-11-25-art-pulse-design.md` và 13 tiêu chí nghiệm thu.
-3. Lập kế hoạch bằng `superpowers:writing-plans`, rồi build.
+1. Duyệt plan, chọn cách chạy (subagent-driven hay native).
+2. Build theo plan (Stage 3), bắt đầu Task 1.
 
 ## Open
-- Repo đang PUBLIC: cân nhắc chuyển sang private, hoặc tách art-pulse ra repo private riêng.
+- Repo PUBLIC và `raw/` có dòng Safe-text/mật khẩu trong lịch sử git: chủ repo chấp nhận.
 - README gốc lộ email và Cloudflare account ID (có từ trước).
-- Sau khi import: archive `sites-catalog` và `shadow-archive`, xoá các tin Safe-text trên Discord.
+- Sau khi import: archive `sites-catalog` và `shadow-archive`, xoá các tin Safe-text trên Discord (runbook Task 18).

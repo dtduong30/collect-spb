@@ -10,7 +10,7 @@ Không liên quan tới Worker `$collect` ở `src/`; chỉ dùng chung repo.
 
 | File | Nội dung |
 |---|---|
-| `docs/superpowers/specs/2026-11-25-art-pulse-design.md` | **Spec**: mục tiêu, schema SQL, giao thức sync, import, title fetch, Discord, UI, 13 tiêu chí nghiệm thu |
+| `docs/superpowers/specs/2026-11-25-art-pulse-design.md` | **Spec**: mục tiêu, schema SQL, giao thức sync, import, title fetch, Discord, UI, 14 tiêu chí nghiệm thu |
 | `docs/superpowers/specs/2026-11-25-art-pulse-prototype-verdict.md` | Kết quả 2 vòng prototype UI: cái gì được giữ, cái gì bị loại và vì sao |
 | `docs/superpowers/specs/art-pulse-prototype/` | Prototype tham khảo: `app.html` (UI đã chốt), `parse.js` (luật parse đã kiểm trên dữ liệu thật), `extract.py`. **Code thật không import từ đây.** |
 | `distool/dump-tabs.js`, `dump-discord.js`, `setup-cinematic.js` | Script chạy trong DevTools để dump notepad, dump Discord và tạo forum + tag |
@@ -28,7 +28,7 @@ Không liên quan tới Worker `$collect` ở `src/`; chỉ dùng chung repo.
    open docs/superpowers/specs/art-pulse-prototype/app.html           # cần mạng lần đầu để tải MiniSearch
    ```
    PIN 18+ trong prototype là `1234`. Chạy được là thấy 4 tab Xem / Người / Nguồn / Hộp thư, tab Hộp thư có số khoảng 445.
-4. Đọc spec rồi **duyệt spec và 13 tiêu chí nghiệm thu**. Sau đó lập kế hoạch triển khai (`superpowers:writing-plans`).
+4. Đọc spec rồi **duyệt spec và 14 tiêu chí nghiệm thu**. Sau đó lập kế hoạch triển khai (`superpowers:writing-plans`).
 
 ## Dump lại dữ liệu (khi cần cập nhật `raw/`)
 

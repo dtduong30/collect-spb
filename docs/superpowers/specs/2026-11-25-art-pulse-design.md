@@ -1,7 +1,7 @@
 # art-pulse: design
 
-Date: 2026-11-25 · Side: personal · Status: draft v2 (builder check folded in), waiting for author approval
-Prototype and verdict: `prototypes/art-pulse-ui/` (git-excluded), `VERDICT.md`
+Date: 2026-11-25 · Side: personal · Status: v3, approved by author 2026-11-26
+Prototype and verdict: `docs/superpowers/specs/art-pulse-prototype/`, `2026-11-25-art-pulse-prototype-verdict.md`
 
 ## 1. Intent
 
@@ -46,7 +46,7 @@ Success: the author stops writing in notepads, finds any saved thing in a few ke
 - Lives in this repo at `context-art-pulse/`, independent of the existing collect Worker (`src/`). The Vercel project's root directory is `context-art-pulse/`.
 - iOS keeps PWA storage reliably only when the app is installed to the Home Screen. iOS has no Background Sync API, so on iPhone sync happens when the app opens, when it comes back to the foreground, when the network returns, and every few minutes while it is open.
 - Vercel's Acceptable Use Policy (last updated 2026-04-21, read 2026-11-25) does not name legal adult content. It bans "obscene", "sexually exploitative" and non-consensual intimate content, and for non-Enterprise plans "objectionable purpose". None of these terms is defined. Mitigation: login-only, `noindex`, text and links only, no media hosted or proxied. The remaining risk is accepted. The database is Neon, which is plain Postgres and not tied to Vercel, so the fallback is moving **only the app host**. The data layer is unchanged.
-- Raw dumps live in `context-art-pulse/raw/` (git-excluded through `.git/info/exclude`) and are never committed. Test fixtures use made-up lines.
+- Raw dumps live in `context-art-pulse/raw/` and are committed (author's call, 2026-11-25, repo stays public). Never commit tokens or `.env`. Test fixtures use made-up lines.
 
 ## 4. Approaches considered
 
@@ -165,7 +165,7 @@ Merging a person or tag: rewrite the ids in every affected item, add the loser's
    - stored row newer → ignore it (that row comes back in the pull);
    - tie → keep the incoming row.
    Deletes are rows with `deleted_at` set.
-2. It returns every row with `seq > cursor` across all tables, paged at 500, plus the new cursor (the max `seq` sent).
+2. It returns every row with `seq > cursor` across all tables, paged at 500, plus the new cursor (the max `seq` sent). The client keeps pulling until a page returns fewer than 500 rows.
 3. The client clears the pushed outbox entries only after a 2xx response, then applies the pulled rows. A pulled row overwrites the local one, unless the local row has a newer unsynced outbox entry.
 4. Triggers: app open, regained focus/visibility, the `online` event, a 3-minute interval while visible, after each local write (debounced 1 s), and Background Sync where supported (Android Chrome).
 5. Unique conflicts (the same `url_canon` or `code` created on 2 devices): the server keeps the existing row, merges the incoming row's `sources`/`people`/`tags` into it, and tombstones the incoming id. The device then receives both rows.
@@ -187,8 +187,8 @@ Merging a person or tag: rewrite the ids in every affected item, add the loser's
 
 1. Reads the dumps:
    - `raw/*.txt`, notepad dumps where tab sections start with `===== TAB: name =====`;
-   - `raw/discord-cinematic-realm.json`, from `prototypes/notepad-dump/dump-discord.js`.
-2. Uses the **same parser module** as quick add (`lib/parse.ts`). Rules are validated in the prototype (`prototypes/art-pulse-ui/parse.js`):
+   - `raw/discord-cinematic-realm.json`, from `distool/dump-discord.js`.
+2. Uses the **same parser module** as quick add (`lib/parse.ts`). Rules are validated in the prototype (`docs/superpowers/specs/art-pulse-prototype/parse.js`):
    - markdown `[label](url)`, `label url`, `url - desc, desc`;
    - bare domains;
    - codes (`FC2-PPV-n`, `ABC-123`, with a stop-list for `tap`, `phim`, `top`…);
@@ -208,6 +208,7 @@ Measured on the real dumps: 862 lines → 819 items (36 merged), about 445 inbox
 ### 6.7 Title fetch (server)
 
 - Candidates: items where `kind = 'video'`, there is no description (`title` came from the URL slug or id) and `title_fetch` is null.
+- Guard: only `http`/`https` URLs; refuse hosts that resolve to private, loopback or link-local IPs (also after redirects).
 - Fetch: server-side GET (8 s timeout, 1 MB cap, browser-like User-Agent, no cookies). Parse `og:title` and fall back to `<title>`. Strip site-name suffixes (`- Pornhub.com`, `| xxx`). Store the result in `fetched_title` and set `title_fetch`. The original title stays as the fallback.
 - If a usable title came back and the inbox reason was "Link chưa có mô tả", clear the reason so the item joins the library. It shows the fetched title, and search indexes it.
 - Runs:
@@ -285,11 +286,12 @@ Spaces (mobile: bottom tab bar; desktop: tabs under the header):
 6. Quick add with a URL that already exists (mirror domain or tracking params included) shows "Đã có" and creates no new item.
 7. Search finds `Malkova` from `malcova`, `vú to` from `vu to`, and `FC2-PPV-3692007` from `fc2 3692007`, in under 50 ms on an iPhone for the full data set.
 8. The inbox shows the reason groups with counts. Bulk archive and one-by-one triage update the counts, and the triaged items show up in the right space.
-9. Title fetch: after import, at least half of the "Link chưa có mô tả" items either get a title or are marked failed/blocked. None of these fetches is made from the device.
+9. Title fetch: after import, every "Link chưa có mô tả" candidate is attempted at most 3 times, none of them from the device, and the run reports how many got a title.
 10. Discord backfill dry-run lists about 150 site posts and no secret item. A real run creates them once; running it again creates nothing new. A new video for a person with an existing thread appears as a message in that thread.
 11. Discord: creating a film with post_to_discord on → a post appears in the right forum with the status tag. Editing its title or status updates the same post. A secret item never creates a queue job.
 12. Mobile (iPhone Home Screen PWA): the bottom tab bar is fixed, touch targets are ≥ 44px, and there is no horizontal scroll at 375px.
 13. The parser unit tests (made-up fixtures for every rule in 6.6) pass. `next build` is green.
+14. Title fetch refuses non-http(s) URLs and hosts resolving to private/loopback IPs (unit test).
 
 ## 7b. Calls made after the builder check (author can override)
 
