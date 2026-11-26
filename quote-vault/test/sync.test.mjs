@@ -126,3 +126,13 @@ test('429 stops the run', async () => {
   assert.equal(r.more, true);
   assert.equal(r.added, 0);
 });
+
+test('defer: answers before reactions, reactions finish in the background', async () => {
+  const db = makeDB();
+  const { fetch } = fakeFetch([{ id: 't1', name: 'A', parent_id: 'f', last_message_id: '2' }], { t1: [msg(1, 'Một'), msg(2, 'Hai')] });
+  let bg;
+  const r = await runSync(env, makeDiscord('tok', { fetch }), db, { defer: (p) => { bg = p; } });
+  assert.deepEqual(r, { added: 2, reacted: 0, more: false });
+  assert.equal(await bg, 2);
+  assert.deepEqual((await quotes(db)).map((q) => q.reacted), [1, 1]);
+});

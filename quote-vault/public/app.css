@@ -152,3 +152,18 @@ main{grid-template-columns:minmax(0,1fr)}
 .login input:focus{border-color:rgba(166,97,60,.55);box-shadow:0 0 0 3px rgba(166,97,60,.15)}
 .login button{width:100%;margin-top:12px;padding:13px;border-radius:12px;font-weight:600}
 .v-paper .sheet textarea{resize:none;overflow-y:auto;max-height:60vh}
+
+/* ---------- sync button: glass pill, spins while busy, ✓ when done ---------- */
+.v-paper header{align-items:center}
+.v-paper .sync{position:relative;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px 0 11px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--accent);background:rgba(255,252,249,.6);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1px solid rgba(166,97,60,.25);box-shadow:0 4px 14px rgba(60,30,15,.08),inset 0 1px 0 rgba(255,255,255,.7);transition:transform 120ms ease-out,background-color 200ms ease-out,border-color 200ms ease-out,color 200ms ease-out}
+.v-paper .sync:active{transform:scale(.96)}
+@media (hover:hover){.v-paper .sync:hover{background:rgba(255,252,249,.92);border-color:rgba(166,97,60,.45)}}
+.v-paper .sync svg{width:17px;height:17px;display:block}
+.v-paper .sync-ic,.v-paper .sync-ok{display:grid;place-items:center;width:17px;height:17px;transition:opacity 160ms ease-out,transform 200ms var(--ease)}
+.v-paper .sync-ok{position:absolute;left:11px;opacity:0;transform:scale(.6)}
+.v-paper .sync[data-busy]{color:var(--mute);cursor:progress}
+.v-paper .sync[data-busy] .sync-ic{animation:qv-spin 800ms linear infinite}
+.v-paper .sync[data-done]{background:var(--accent);border-color:var(--accent);color:#fff}
+.v-paper .sync[data-done] .sync-ic{opacity:0;transform:scale(.6)}
+.v-paper .sync[data-done] .sync-ok{opacity:1;transform:none}
+@keyframes qv-spin{to{transform:rotate(360deg)}}

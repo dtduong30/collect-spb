@@ -40,8 +40,9 @@ async function load() {
 // ---------- shell ----------
 const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>`;
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const SYNC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>';
 function mountShell() {
-  $('#stage').innerHTML = `<header><div class="brand">quote<b>.</b>vault</div><button class="sync" data-act="sync">Đồng bộ</button></header><div class="count" id="count"></div>
+  $('#stage').innerHTML = `<header><div class="brand">quote<b>.</b>vault</div><button class="sync" data-act="sync" aria-label="Đồng bộ từ Discord"><span class="sync-ic">${SYNC_ICON}</span><span class="sync-ok">${CHECK}</span><span class="sync-lbl">Đồng bộ</span></button></header><div class="count" id="count"></div>
     <main id="list"></main>
     <div class="dock"><div class="chips" id="chips"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, #tag…" aria-label="Tìm" value="${esc(S.q)}"><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
     <div class="toast" id="toast" role="status"></div><div id="sheet"></div>`;
@@ -177,12 +178,24 @@ async function doDelete(id) {
   closeSheet(); renderList(); toast('Đã xoá');
 }
 async function doSync(btn) {
-  btn.disabled = true;
+  if (btn.hasAttribute('data-busy')) return;
+  btn.setAttribute('data-busy', ''); btn.disabled = true;
+  btn.querySelector('.sync-lbl').textContent = 'Đang đồng bộ…';
+  navigator.vibrate?.(8);
+  let ok = false;
   try {
     const r = await api('POST', '/api/sync');
     await load();
-    toast(`Đã đồng bộ · ${r.added} câu mới`);
-  } finally { btn.disabled = false; }
+    ok = true;
+    toast(r.added ? `✓ ${r.added} câu mới` : '✓ Đã cập nhật · không có câu mới');
+  } catch (err) {
+    if (!(err instanceof AuthError)) toast('Đồng bộ lỗi, thử lại');
+  } finally {
+    const b = document.querySelector('.sync') || btn; // load() re-renders the header
+    b.removeAttribute('data-busy'); b.disabled = false;
+    b.querySelector('.sync-lbl').textContent = 'Đồng bộ';
+    if (ok) { b.setAttribute('data-done', ''); setTimeout(() => b.removeAttribute('data-done'), 1400); }
+  }
 }
 
 // ---------- events ----------

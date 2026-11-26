@@ -5,7 +5,7 @@ import { makeDiscord } from './discord.js';
 
 const json = (data, status = 200) => Response.json(data, { status });
 const fail = (status, error) => json({ error }, status);
-const sync = (env) => runSync(env, makeDiscord(env.DISCORD_BOT_TOKEN), env.DB);
+const sync = (env, opts) => runSync(env, makeDiscord(env.DISCORD_BOT_TOKEN), env.DB, opts);
 
 const normTags = (tags) => [
   ...new Set(tags.map((t) => t.replace(/^#+/, '').trim().toLowerCase()).filter(Boolean)),
@@ -29,7 +29,7 @@ async function fields(db, b, { partial }) {
   return { fields: out };
 }
 
-async function api(request, env, path) {
+async function api(request, env, path, ctx) {
   const method = request.method;
   const db = env.DB;
   if (path === '/api/login' && method === 'POST') {
@@ -43,7 +43,11 @@ async function api(request, env, path) {
   }
   if (!(await isAuthed(request, env.QV_SECRET))) return fail(401, 'auth');
 
-  if (path === '/api/sync' && method === 'POST') return json(await sync(env));
+  if (path === '/api/sync' && method === 'POST') {
+    // answer as soon as new quotes are stored; ✅ reactions finish in the background
+    const defer = ctx ? (p) => ctx.waitUntil(p.catch((e) => console.error(e))) : undefined;
+    return json(await sync(env, { defer }));
+  }
   if (path === '/api/quotes' && method === 'GET') return json(await listAll(db));
 
   const m = /^\/api\/quotes(?:\/([^/]+)(\/split)?)?$/.exec(path);
@@ -87,13 +91,13 @@ async function api(request, env, path) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     if (!path.startsWith('/api/')) {
       return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
     }
     try {
-      return await api(request, env, path);
+      return await api(request, env, path, ctx);
     } catch (e) {
       console.error(e);
       return fail(500, 'server');
