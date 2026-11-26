@@ -56,4 +56,14 @@ describe('import', () => {
     expect((await db.query(`select deleted_at from items where id = $1`, [b.id]))[0].deleted_at).not.toBeNull();
     expect((await db.query(`select merged_into from people where id = 'p_janeroe'`))[0].merged_into).toBe('p_x');
   });
+  it('a mid-run collision rolls back every write', async () => {
+    const db = await testDb();
+    // a row with a different id but the same url_canon as a fixture line: the items insert fails after
+    // collections, sites, people and tags were already written in the same run
+    await db.query(`insert into items (id, type, kind, title, url_canon, nsfw, added_at, updated_at, seq)
+                    values ('seed', 'watch', 'video', 'seed', 'ex3/v/9', true, now(), now(), nextval('change_seq'))`);
+    await expect(runImport({ raw: RAW, db })).rejects.toThrow();
+    const c = await counts(db);
+    expect(c).toEqual({ ...Object.fromEntries(TABLES.map((t) => [t, 0])), items: 1 });
+  });
 });

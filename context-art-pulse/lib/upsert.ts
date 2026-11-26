@@ -1,4 +1,6 @@
 import type { Db, Table } from './db';
+
+type Q = Pick<Db, 'query'>;
 import { toSql, type RowOf } from './types';
 
 const CHUNK = 100;
@@ -7,7 +9,7 @@ const CHUNK = 100;
  * Insert-only: existing ids are left alone, so a re-import never reverts app edits, deletes or merges
  * (author's call, 2026-11-26). Every inserted row gets seq = nextval('change_seq').
  */
-export async function upsertRows<T extends Table>(db: Db, table: T, rows: RowOf[T][]): Promise<void> {
+export async function upsertRows<T extends Table>(db: Q, table: T, rows: RowOf[T][]): Promise<void> {
   if (!rows.length) return;
   const cols = Object.keys(toSql(table, rows[0])).filter((c) => c !== 'seq');
   for (let i = 0; i < rows.length; i += CHUNK) {

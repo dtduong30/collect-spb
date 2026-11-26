@@ -19,19 +19,20 @@ export async function runImport({ raw, db, now = new Date() }: { raw: string; db
     suggestions: r.suggestions.map((s) => ({ ...s, aName: name.get(s.a), bName: name.get(s.b) })),
     inbox,
   };
-  if (db) {
-    await upsertRows(db, 'collections', r.collections);
-    await upsertRows(db, 'sites', r.sites);
-    await upsertRows(db, 'people', r.people);
-    await upsertRows(db, 'tags', r.tags);
-    await upsertRows(db, 'items', r.items);
+  // one transaction: a url_canon/code collision anywhere rolls back every table
+  await db?.transaction(async (tx) => {
+    await upsertRows(tx, 'collections', r.collections);
+    await upsertRows(tx, 'sites', r.sites);
+    await upsertRows(tx, 'people', r.people);
+    await upsertRows(tx, 'tags', r.tags);
+    await upsertRows(tx, 'items', r.items);
     for (const p of r.links.discordPosts)
-      await db.query(`insert into discord_posts (item_id, channel_id, thread_id, managed) values ($1, $2, $3, false)
+      await tx.query(`insert into discord_posts (item_id, channel_id, thread_id, managed) values ($1, $2, $3, false)
                       on conflict (item_id) do nothing`, [p.itemId, p.channelId, p.threadId]);
     for (const p of r.links.personThreads)
-      await db.query(`insert into person_threads (person_id, thread_id) values ($1, $2)
+      await tx.query(`insert into person_threads (person_id, thread_id) values ($1, $2)
                       on conflict (person_id) do nothing`, [p.personId, p.threadId]);
-  }
+  });
   return report;
 }
 
