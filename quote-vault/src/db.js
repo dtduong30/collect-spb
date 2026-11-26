@@ -6,7 +6,7 @@ const getQuote = async (db, id) =>
 
 export async function listAll(db) {
   const c = await db.prepare('SELECT id, name FROM collections ORDER BY name').all();
-  const q = await db.prepare(`SELECT ${COLS} FROM quotes ORDER BY source_at DESC, id DESC`).all();
+  const q = await db.prepare(`SELECT ${COLS} FROM quotes ORDER BY source_at DESC, rowid ASC`).all();
   return { collections: c.results, quotes: q.results.map(row) };
 }
 

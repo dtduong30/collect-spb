@@ -43,3 +43,12 @@ test('sync helpers', async () => {
   await db.batch([q.markReactedStmt(db, 'd1')]);
   assert.deepEqual(await q.pendingReactions(db, 10), []);
 });
+
+test('split pieces keep their order in listAll', async () => {
+  const { makeDB } = await import('./d1.mjs');
+  const { createQuote, splitQuote, listAll } = await import('../src/db.js');
+  const db = makeDB();
+  const q = await createQuote(db, { text: 'x', collection_id: 1, tags: [] });
+  await splitQuote(db, q.id, ['p1', 'p2', 'p3', 'p4', 'p5']);
+  assert.deepEqual((await listAll(db)).quotes.map((x) => x.text), ['p1', 'p2', 'p3', 'p4', 'p5']);
+});
