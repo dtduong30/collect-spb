@@ -3,11 +3,13 @@ import { toSql, type RowOf } from './types';
 
 const CHUNK = 100;
 
-/** insert … on conflict (id) do update; every written row gets seq = nextval('change_seq'). */
+/**
+ * Insert-only: existing ids are left alone, so a re-import never reverts app edits, deletes or merges
+ * (author's call, 2026-11-26). Every inserted row gets seq = nextval('change_seq').
+ */
 export async function upsertRows<T extends Table>(db: Db, table: T, rows: RowOf[T][]): Promise<void> {
   if (!rows.length) return;
   const cols = Object.keys(toSql(table, rows[0])).filter((c) => c !== 'seq');
-  const set = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ');
   for (let i = 0; i < rows.length; i += CHUNK) {
     const params: unknown[] = [];
     const values = rows.slice(i, i + CHUNK).map((r) => {
@@ -17,7 +19,7 @@ export async function upsertRows<T extends Table>(db: Db, table: T, rows: RowOf[
     });
     await db.query(
       `insert into ${table} (${cols.join(', ')}, seq) values ${values.join(', ')}
-       on conflict (id) do update set ${set}, seq = nextval('change_seq')`,
+       on conflict (id) do nothing`,
       params,
     );
   }

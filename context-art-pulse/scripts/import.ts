@@ -27,10 +27,10 @@ export async function runImport({ raw, db, now = new Date() }: { raw: string; db
     await upsertRows(db, 'items', r.items);
     for (const p of r.links.discordPosts)
       await db.query(`insert into discord_posts (item_id, channel_id, thread_id, managed) values ($1, $2, $3, false)
-                      on conflict (item_id) do update set channel_id = excluded.channel_id, thread_id = excluded.thread_id`, [p.itemId, p.channelId, p.threadId]);
+                      on conflict (item_id) do nothing`, [p.itemId, p.channelId, p.threadId]);
     for (const p of r.links.personThreads)
       await db.query(`insert into person_threads (person_id, thread_id) values ($1, $2)
-                      on conflict (person_id) do update set thread_id = excluded.thread_id`, [p.personId, p.threadId]);
+                      on conflict (person_id) do nothing`, [p.personId, p.threadId]);
   }
   return report;
 }

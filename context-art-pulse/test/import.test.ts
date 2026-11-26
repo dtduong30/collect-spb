@@ -44,4 +44,16 @@ describe('import', () => {
     const seqs = await db.query<{ seq: string }>(`select seq from items`);
     expect(new Set(seqs.map((s) => s.seq)).size).toBe(seqs.length);
   });
+  it('re-import keeps app edits and deletes', async () => {
+    const db = await testDb();
+    await runImport({ raw: RAW, db, now: new Date('2026-11-26T00:00:00Z') });
+    const [a, b] = await db.query<{ id: string }>(`select id from items order by id limit 2`);
+    await db.query(`update items set status = 'Đã xem', inbox = '' where id = $1`, [a.id]);
+    await db.query(`update items set deleted_at = now() where id = $1`, [b.id]);
+    await db.query(`update people set merged_into = 'p_x' where id = 'p_janeroe'`);
+    await runImport({ raw: RAW, db, now: new Date('2026-11-27T00:00:00Z') });
+    expect((await db.query(`select status, inbox from items where id = $1`, [a.id]))[0]).toEqual({ status: 'Đã xem', inbox: '' });
+    expect((await db.query(`select deleted_at from items where id = $1`, [b.id]))[0].deleted_at).not.toBeNull();
+    expect((await db.query(`select merged_into from people where id = 'p_janeroe'`))[0].merged_into).toBe('p_x');
+  });
 });
