@@ -37,8 +37,12 @@ const union = <T>(a: T[], b: T[], k: (x: T) => string = String) => {
   return [...a, ...b.filter((x) => !seen.has(k(x)) && seen.add(k(x)))];
 };
 
-/** Same url_canon/code created on two devices: merge into the live row, store the incoming id tombstoned. */
+/**
+ * Same url_canon/code created on two devices: merge into the live row, store the incoming id tombstoned.
+ * Only for a new or tombstoned id (a retried push re-merges): a live item edited into another's url/code is rejected (merging would drop its status/note).
+ */
 async function mergeDuplicate(q: Q, inc: Item): Promise<boolean> {
+  if ((await q.query(`select 1 from items where id = $1 and deleted_at is null`, [inc.id])).length) return false;
   const [live] = await q.query(
     `select * from items where deleted_at is null and id <> $1
        and ((url_canon is not null and url_canon = $2) or (code is not null and code = $3)) limit 1 for update`,
@@ -56,7 +60,7 @@ async function mergeDuplicate(q: Q, inc: Item): Promise<boolean> {
 }
 
 export async function applyAndPull(db: Db, body: { cursor: number; changes: Change[] }): Promise<SyncResult> {
-  const created: string[] = [], rejected: Rejected[] = [];
+  const created: string[] = [], rejected: Rejected[] = [], ignored: { table: Table; id: string }[] = [];
   for (const { table, row } of body.changes) {
     const id = typeof row?.id === 'string' ? row.id : '';
     const reject = (error: string) => rejected.push({ table: String(table), id, error });
@@ -64,12 +68,13 @@ export async function applyAndPull(db: Db, body: { cursor: number; changes: Chan
     if (!id || typeof row.updatedAt !== 'string' || Number.isNaN(Date.parse(row.updatedAt))) { reject('id and updatedAt required'); continue; }
     try {
       const r = await db.transaction((tx) => write(tx, table, row));
-      if (r === 'inserted' && table === 'items') created.push(id);
+      if (r === 'inserted' && table === 'items' && !row.deletedAt) created.push(id);
+      if (r === 'ignored') ignored.push({ table, id }); // stored row is newer: send it back even if seq <= cursor
     } catch (e: any) {
       if (table === 'items' && e?.code === '23505') {
         try { if (await db.transaction((tx) => mergeDuplicate(tx, row as Item))) continue; } catch (e2: any) { e = e2; }
       }
-      reject(String(e?.message || e).slice(0, 200));
+      reject(e?.code === '23505' ? 'url or code already used by another item' : String(e?.message || e).slice(0, 200));
     }
   }
 
@@ -83,9 +88,16 @@ export async function applyAndPull(db: Db, body: { cursor: number; changes: Chan
     }
   all.sort((a, b) => a.seq - b.seq);
   const page = all.slice(0, PAGE);
+  const sent = new Set(page.map((c) => c.table + ':' + c.row.id));
+  const extra: Change[] = [];
+  for (const { table, id } of ignored) {
+    if (sent.has(table + ':' + id)) continue;
+    sent.add(table + ':' + id);
+    for (const r of await db.query(`select * from ${table} where id = $1`, [id])) extra.push({ table, row: fromSql(table, r) });
+  }
   return {
     cursor: page.length ? page[page.length - 1].seq : cursor,
-    changes: page.map(({ table, row }) => ({ table, row })),
+    changes: [...page.map(({ table, row }) => ({ table, row })), ...extra],
     more: all.length > PAGE,
     created,
     rejected,

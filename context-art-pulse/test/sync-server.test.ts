@@ -53,6 +53,7 @@ describe('applyAndPull', () => {
     expect(pulled(r, 'old')[0]).toMatchObject({ people: ['p_a', 'p_b'], tags: ['t_x', 't_y'], sources: [src('one'), src('two')], deletedAt: null });
     expect(pulled(r, 'new')[0].deletedAt).not.toBeNull();
     const again = await push(db, [item('new', { urlCanon: 'ex1/v/1', people: ['p_b'], sources: [src('two')], updatedAt: at(1) })]);
+    expect(again.rejected).toEqual([]); // a retried push (lost response) merges again, idempotently
     expect(pulled(again, 'old')[0].sources).toHaveLength(2);
   });
   it('bad rows are rejected, good rows still apply', async () => {
@@ -78,5 +79,27 @@ describe('applyAndPull', () => {
     while (more) { const r = await applyAndPull(db, { cursor, changes: [] }); pages.push(r.changes.length); cursor = r.cursor; more = r.more; }
     expect(pages).toEqual([500, 500, 200]);
     expect((await applyAndPull(db, { cursor, changes: [] })).changes).toEqual([]);
+  });
+  it('skewed older push with a current cursor still gets the stored row back', async () => {
+    const db = await testDb();
+    const a = await push(db, [item('x', { title: 'A wins', updatedAt: at(0) })]);
+    const b = await push(db, [item('x', { title: 'B behind', updatedAt: at(-2) })], a.cursor);
+    expect(pulled(b, 'x')).toEqual([expect.objectContaining({ title: 'A wins' })]);
+  });
+  it('editing an existing item into another live url is rejected, nothing merged or deleted', async () => {
+    const db = await testDb();
+    await push(db, [item('a', { urlCanon: 'ex1/v/1' }), item('b', { urlCanon: 'ex1/v/2', status: 'Đang xem', note: 'n', people: ['p_x'] })]);
+    const r = await push(db, [item('b', { urlCanon: 'ex1/v/1', status: 'Đang xem', note: 'n', people: ['p_x'], updatedAt: at(1) })]);
+    expect(r.rejected).toEqual([expect.objectContaining({ id: 'b' })]);
+    const rows = await db.query(`select id, url_canon, people, deleted_at from items order by id`);
+    expect(rows).toEqual([
+      { id: 'a', url_canon: 'ex1/v/1', people: [], deleted_at: null },
+      { id: 'b', url_canon: 'ex1/v/2', people: ['p_x'], deleted_at: null },
+    ]);
+  });
+  it('created skips items that arrive already deleted', async () => {
+    const db = await testDb();
+    const r = await push(db, [item('gone', { deletedAt: at(1), updatedAt: at(1) }), item('live')]);
+    expect(r.created).toEqual(['live']);
   });
 });
