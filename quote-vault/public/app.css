@@ -167,3 +167,8 @@ main{grid-template-columns:minmax(0,1fr)}
 .v-paper .sync[data-done] .sync-ic{opacity:0;transform:scale(.6)}
 .v-paper .sync[data-done] .sync-ok{opacity:1;transform:none}
 @keyframes qv-spin{to{transform:rotate(360deg)}}
+
+/* ---------- long lists: skip layout/paint of off-screen cards ---------- */
+.v-paper .card{content-visibility:auto;contain-intrinsic-size:auto 150px}
+#more{height:1px}
+#more[hidden]{display:none}

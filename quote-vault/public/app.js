@@ -34,7 +34,7 @@ async function load() {
   S.collections = data.collections;
   S.quotes = data.quotes;
   if (!$('#list')) mountShell();
-  renderList();
+  renderList(true);
 }
 
 // ---------- shell ----------
@@ -43,7 +43,7 @@ const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const SYNC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>';
 function mountShell() {
   $('#stage').innerHTML = `<header><div class="brand">quote<b>.</b>vault</div><button class="sync" data-act="sync" aria-label="Đồng bộ từ Discord"><span class="sync-ic">${SYNC_ICON}</span><span class="sync-ok">${CHECK}</span><span class="sync-lbl">Đồng bộ</span></button></header><div class="count" id="count"></div>
-    <main id="list"></main>
+    <main id="list"></main><div id="more" aria-hidden="true"></div>
     <div class="dock"><div class="chips" id="chips"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, #tag…" aria-label="Tìm" value="${esc(S.q)}"><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
     <div class="toast" id="toast" role="status"></div><div id="sheet"></div>`;
 }
@@ -63,12 +63,41 @@ const item = (x) => `<article class="card item">${textHtml(x)}<div class="foot">
   + `<button class="dots" data-act="menu" data-id="${esc(x.id)}" aria-label="Thêm">⋯</button>`
   + `<button class="copy" data-act="copy" data-id="${esc(x.id)}"><span class="ic" style="display:inline-flex;align-items:center;gap:6px">${ICON}<span class="lbl-c">Copy</span></span><span class="ic ok">${CHECK}</span></button></div></article>`;
 
-function renderList() {
+// Progressive rendering: draw PAGE cards, add PAGE more when the sentinel nears the viewport.
+// Search/filter still run over all quotes in memory. ponytail: data is still loaded whole;
+// switch to delta sync (GET /api/quotes?since=) when the vault reaches a few thousand quotes.
+// Desktop masonry columns reflow when cards are appended (cards jump columns), so desktop draws
+// everything at once; content-visibility keeps that cheap. Phones draw PAGE at a time.
+const PAGE = matchMedia('(min-width: 720px)').matches ? Infinity : 40;
+let shownList = [];
+const moreObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) appendMore(); }, { rootMargin: '800px 0px' });
+// #more sits after the list; hidden when everything is drawn.
+function sentinel() {
+  const m = $('#more'); if (!m) return;
+  m.hidden = S.shown >= shownList.length;
+  moreObs.observe(m); // idempotent
+}
+function appendMore() {
+  const next = shownList.slice(S.shown, S.shown + PAGE);
+  if (!next.length) return;
+  S.shown += next.length;
+  $('#list').insertAdjacentHTML('beforeend', next.map(item).join(''));
+  sentinel();
+  // a tall screen may still show the sentinel: the observer won't re-fire without a state change
+  requestAnimationFrame(() => {
+    const m = $('#more');
+    if (m && !m.hidden && m.getBoundingClientRect().top < innerHeight + 800) appendMore();
+  });
+}
+// keep=true (after edit/sync/expand) keeps how many cards are drawn so the page doesn't jump.
+function renderList(keep = false) {
   if (S.col !== 'all' && !S.collections.some((c) => String(c.id) === S.col)) S.col = 'all';
-  const v = visible();
-  $('#list').innerHTML = v.map(item).join('') || '<p style="padding:24px;opacity:.6">Không có câu nào.</p>';
+  shownList = visible();
+  S.shown = Math.min(shownList.length, keep ? Math.max(S.shown || 0, PAGE) : PAGE);
+  $('#list').innerHTML = shownList.slice(0, S.shown).map(item).join('') || '<p style="padding:24px;opacity:.6">Không có câu nào.</p>';
+  sentinel();
   $('#chips').innerHTML = chipsHtml();
-  $('#count').textContent = `${v.length} câu`;
+  $('#count').textContent = `${shownList.length} câu`;
 }
 function toast(msg) {
   const t = $('#toast'); if (!t) return;
@@ -164,18 +193,18 @@ async function save() {
   }
   if (sh.type === 'add') S.quotes.unshift(q);
   else S.quotes[S.quotes.findIndex((x) => x.id === sh.id)] = q;
-  closeSheet(); renderList(); toast('Đã lưu');
+  closeSheet(); renderList(true); toast('Đã lưu');
 }
 async function doSplit() {
   const s = S.sheet;
   const { quotes } = await api('POST', `/api/quotes/${encodeURIComponent(s.id)}/split`, { pieces: pieceTexts(s) });
   S.quotes.splice(S.quotes.findIndex((q) => q.id === s.id), 1, ...quotes);
-  closeSheet(); renderList(); toast(`Đã tách thành ${quotes.length} câu`);
+  closeSheet(); renderList(true); toast(`Đã tách thành ${quotes.length} câu`);
 }
 async function doDelete(id) {
   await api('DELETE', `/api/quotes/${encodeURIComponent(id)}`);
   S.quotes = S.quotes.filter((q) => q.id !== id);
-  closeSheet(); renderList(); toast('Đã xoá');
+  closeSheet(); renderList(true); toast('Đã xoá');
 }
 async function doSync(btn) {
   if (btn.hasAttribute('data-busy')) return;
@@ -226,7 +255,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]'); if (!t || !$('#stage').contains(t)) return;
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'copy') copy(id, t);
-  else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(); }
+  else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(true); }
   else if (a === 'col') { S.col = t.dataset.col; renderList(); }
   else if (a === 'sync') run(() => doSync(t));
   else if (a === 'menu') openSheet({ type: 'menu', id });
