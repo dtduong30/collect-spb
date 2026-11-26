@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { applyAndPull, type Change } from '../lib/sync-server';
+import type { Item } from '../lib/types';
+import { testDb } from './helpers';
+
+const T0 = '2026-11-26T10:00:00.000Z';
+const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString();
+const item = (id: string, o: Partial<Item> = {}): Item => ({
+  id, type: 'watch', kind: 'video', title: 'clip ' + id, url: null, urlCanon: null, code: null, people: [], tags: [],
+  siteId: null, collectionId: null, status: null, progress: null, note: null, nsfw: false, secret: false, inbox: '',
+  archived: false, fetchedTitle: null, titleFetch: null, titleFetchAttempts: 0, postToDiscord: false, sources: [],
+  addedAt: T0, updatedAt: T0, deletedAt: null, seq: 0, ...o,
+});
+const push = (db: Awaited<ReturnType<typeof testDb>>, rows: Item[], cursor = 0) =>
+  applyAndPull(db, { cursor, changes: rows.map((row): Change => ({ table: 'items', row })) });
+const pulled = (r: { changes: Change[] }, id: string) => r.changes.filter((c) => c.row.id === id).map((c) => c.row as Item);
+
+describe('applyAndPull', () => {
+  it('newer incoming is written with a new seq; older is ignored and the stored row comes back', async () => {
+    const db = await testDb();
+    const a = await push(db, [item('a', { title: 'v1' })]);
+    expect(a.created).toEqual(['a']);
+    const seq1 = pulled(a, 'a')[0].seq;
+    const b = await push(db, [item('a', { title: 'v2', updatedAt: at(1) })], a.cursor);
+    expect(pulled(b, 'a')[0]).toMatchObject({ title: 'v2' });
+    expect(pulled(b, 'a')[0].seq).toBeGreaterThan(seq1);
+    expect(b.created).toEqual([]);
+    const c = await push(db, [item('a', { title: 'old', updatedAt: at(-1) })], 0);
+    expect(pulled(c, 'a')).toEqual([expect.objectContaining({ title: 'v2' })]);
+  });
+  it('tie and skew', async () => {
+    const db = await testDb();
+    await push(db, [item('a', { title: 'stored', updatedAt: at(5) })]);
+    const tie = await push(db, [item('a', { title: 'incoming', updatedAt: at(5) })]);
+    expect(pulled(tie, 'a')[0].title).toBe('incoming');
+    const skew = await push(db, [item('a', { title: 'phone behind', updatedAt: at(0) })]);
+    expect(skew.rejected).toEqual([]);
+    expect(pulled(skew, 'a')[0].title).toBe('incoming');
+  });
+  it('a delete propagates as a row', async () => {
+    const db = await testDb();
+    const a = await push(db, [item('a')]);
+    const b = await push(db, [item('a', { deletedAt: at(1), updatedAt: at(1) })], a.cursor);
+    expect(pulled(b, 'a')[0].deletedAt).toBe(at(1));
+  });
+  it('unique conflict merges into the existing row and tombstones the incoming id', async () => {
+    const db = await testDb();
+    const src = (raw: string) => ({ origin: 'app', group: 'quick', raw });
+    await push(db, [item('old', { urlCanon: 'ex1/v/1', url: 'https://ex1.test/v/1', people: ['p_a'], tags: ['t_x'], sources: [src('one')] })]);
+    const r = await push(db, [item('new', { urlCanon: 'ex1/v/1', url: 'https://www.ex1.test/v/1', people: ['p_b'], tags: ['t_x', 't_y'], sources: [src('two')], updatedAt: at(1) })]);
+    expect(r.rejected).toEqual([]);
+    expect(r.created).toEqual([]);
+    expect(pulled(r, 'old')[0]).toMatchObject({ people: ['p_a', 'p_b'], tags: ['t_x', 't_y'], sources: [src('one'), src('two')], deletedAt: null });
+    expect(pulled(r, 'new')[0].deletedAt).not.toBeNull();
+    const again = await push(db, [item('new', { urlCanon: 'ex1/v/1', people: ['p_b'], sources: [src('two')], updatedAt: at(1) })]);
+    expect(pulled(again, 'old')[0].sources).toHaveLength(2);
+  });
+  it('bad rows are rejected, good rows still apply', async () => {
+    const db = await testDb();
+    const r = await applyAndPull(db, { cursor: 0, changes: [
+      { table: 'nope' as any, row: { id: 'x' } as any },
+      { table: 'items', row: { id: 'y', updatedAt: T0 } as any },
+      { table: 'items', row: item('z') },
+    ] });
+    expect(r.rejected.map((x) => x.id)).toEqual(['x', 'y']);
+    expect(pulled(r, 'z')).toHaveLength(1);
+  });
+  it('unknown columns are ignored, never reach SQL', async () => {
+    const db = await testDb();
+    const r = await push(db, [{ ...item('a'), seq: 999, ['title = 1; drop table items; --' as any]: 1 } as Item]);
+    expect(r.rejected).toEqual([]);
+    expect(pulled(r, 'a')[0].seq).toBeLessThan(999);
+  });
+  it('paging: 1,200 rows drain in three pulls', async () => {
+    const db = await testDb();
+    await db.query(`insert into collections select 'c' || g, 'n', now(), null, nextval('change_seq') from generate_series(1, 1200) g`);
+    let cursor = 0; const pages: number[] = []; let more = true;
+    while (more) { const r = await applyAndPull(db, { cursor, changes: [] }); pages.push(r.changes.length); cursor = r.cursor; more = r.more; }
+    expect(pages).toEqual([500, 500, 200]);
+    expect((await applyAndPull(db, { cursor, changes: [] })).changes).toEqual([]);
+  });
+});

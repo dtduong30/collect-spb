@@ -5,19 +5,21 @@ export type Db = {
   query: Query;
   /** Runs fn inside BEGIN … COMMIT; any throw rolls everything back. */
   transaction<T>(fn: (tx: { query: Query }) => Promise<T>): Promise<T>;
+  /** Releases pooled connections; call once per request/script. */
+  close?(): Promise<void>;
 };
 
 export const TABLES = ['items', 'people', 'tags', 'sites', 'collections'] as const;
 export type Table = (typeof TABLES)[number];
 
+/** Plain queries go over HTTP; transactions need the websocket Pool, created lazily and shared until close(). */
 export function neonDb(url: string): Db {
   const sql = neon(url);
+  let pool: Pool | null = null;
   return {
     query: (text, params = []) => sql.query(text, [...params]) as Promise<any[]>,
-    // interactive transactions need the websocket Pool; the HTTP driver only batches fixed statement lists
     async transaction(fn) {
-      const pool = new Pool({ connectionString: url });
-      const client = await pool.connect();
+      const client = await (pool ||= new Pool({ connectionString: url })).connect();
       try {
         await client.query('begin');
         const out = await fn({ query: async (text, params = []) => (await client.query(text, [...params])).rows });
@@ -28,8 +30,11 @@ export function neonDb(url: string): Db {
         throw e;
       } finally {
         client.release();
-        await pool.end();
       }
+    },
+    async close() {
+      await pool?.end();
+      pool = null;
     },
   };
 }

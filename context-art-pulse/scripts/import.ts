@@ -46,6 +46,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     db = neonDb(process.env.DATABASE_URL);
   }
   const report = await runImport({ raw, db });
+  await db?.close?.();
   writeFileSync(join(raw, 'import-report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report.stats, null, 2));
   console.log(apply ? 'applied to DATABASE_URL' : 'dry-run: nothing written to the DB (pass --apply)', '· report:', join(raw, 'import-report.json'));

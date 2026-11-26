@@ -40,3 +40,15 @@ export function fromSql<T extends Table>(table: T, row: Record<string, unknown>)
   }
   return out as RowOf[T];
 }
+
+/** Writable SQL columns per table (spec §6.2, minus seq). Only these ever reach SQL from client rows. */
+const BASE = ['id', 'updated_at', 'deleted_at'];
+export const COLUMNS: Record<Table, readonly string[]> = {
+  items: [...BASE, 'type', 'kind', 'title', 'url', 'url_canon', 'code', 'people', 'tags', 'site_id', 'collection_id', 'status',
+    'progress', 'note', 'nsfw', 'secret', 'inbox', 'archived', 'fetched_title', 'title_fetch', 'title_fetch_attempts',
+    'post_to_discord', 'sources', 'added_at'],
+  people: [...BASE, 'name', 'aliases', 'merged_into'],
+  tags: [...BASE, 'name', 'grp', 'aliases', 'merged_into'],
+  sites: [...BASE, 'name', 'domains', 'folder', 'nsfw'],
+  collections: [...BASE, 'name'],
+};
