@@ -1,0 +1,94 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db, pendingCount, rejectedRows, write } from '../lib/local';
+import { syncNow } from '../lib/sync-client';
+
+const item = (id: string, over: Record<string, unknown> = {}) =>
+  ({ id, type: 'watch', kind: 'film', title: id, status: null, inbox: '', addedAt: '2026-01-01T00:00:00Z', people: [], tags: [], updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
+
+const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
+const ok = (o: object = {}) => reply({ cursor: 1, changes: [], more: false, created: [], rejected: [], ...o });
+
+beforeEach(async () => { await Promise.all([db.items, db.outbox, db.meta].map((t) => t.clear())); });
+
+describe('local store + sync client', () => {
+  it('5 offline writes are pending until syncNow clears them', async () => {
+    for (const id of ['a', 'b', 'c']) await write('items', item(id));
+    await write('items', item('a', { status: 'done' }));
+    await write('items', item('b', { archived: true }));
+    expect(await pendingCount()).toBe(5);
+    const sent: any[] = [];
+    const r = await syncNow(async (_u, init) => { sent.push(JSON.parse(String(init!.body))); return ok({ cursor: 7 }); });
+    expect(r).toEqual({ pushed: 5, pulled: 0 });
+    expect(await pendingCount()).toBe(0);
+    expect(sent[0].changes.map((c: any) => c.row.id).sort()).toEqual(['a', 'b', 'c']); // one row per id
+    expect((await db.meta.get('cursor'))?.value).toBe(7);
+  });
+
+  it('write stamps updatedAt', async () => {
+    await write('items', item('a'));
+    expect((await db.items.get('a'))!.updatedAt).toMatch(/^\d{4}-/);
+  });
+
+  it('a pulled row overwrites local unless the outbox holds a newer entry', async () => {
+    await write('items', item('a', { title: 'old' }));
+    await write('items', item('b', { title: 'old' }));
+    await syncNow(async () => ok());
+    await write('items', item('b', { title: 'mine' })); // pending
+    const r = await syncNow(async (_u, init) => {
+      const c = JSON.parse(String(init!.body)).changes;
+      return c.length ? ok({ changes: [{ table: 'items', row: item('a', { title: 'server' }) }, { table: 'items', row: item('b', { title: 'server' }) }] })
+        : ok();
+    });
+    expect(r.pulled).toBe(2);
+    expect((await db.items.get('a'))!.title).toBe('server');
+    expect((await db.items.get('b'))!.title).toBe('server'); // b was in the sent snapshot, so server wins
+  });
+
+  it('edit during sync survives', async () => {
+    await write('items', item('a', { title: 'v1' }));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const p = syncNow(async () => { await gate; return ok({ changes: [{ table: 'items', row: item('a', { title: 'server' }) }] }); });
+    await new Promise((r) => setTimeout(r, 20));
+    await write('items', item('a', { title: 'v2' }));
+    release();
+    await p;
+    expect(await pendingCount()).toBe(1);
+    expect((await db.items.get('a'))!.title).toBe('v2');
+  });
+
+  it('non-2xx clears nothing', async () => {
+    await write('items', item('a'));
+    await expect(syncNow(async () => reply({ error: 'x' }, 500))).rejects.toThrow();
+    expect(await pendingCount()).toBe(1);
+  });
+
+  it('pulls until more is false', async () => {
+    const cursors: number[] = [];
+    const r = await syncNow(async (_u, init) => {
+      const b = JSON.parse(String(init!.body)); cursors.push(b.cursor);
+      const n = cursors.length;
+      return ok({ cursor: n, more: n < 3, changes: [{ table: 'items', row: item('r' + n) }] });
+    });
+    expect(cursors).toEqual([0, 1, 2]);
+    expect(r.pulled).toBe(3);
+    expect(await db.items.count()).toBe(3);
+  });
+
+  it('rejected rows are kept aside with the row sent; outbox still cleared', async () => {
+    await write('items', item('a'));
+    await syncNow(async () => ok({ rejected: [{ table: 'items', id: 'a', error: 'nope' }] }));
+    expect(await pendingCount()).toBe(0);
+    const rej = await rejectedRows();
+    expect(rej).toHaveLength(1);
+    expect(rej[0]).toMatchObject({ table: 'items', id: 'a', error: 'nope', row: { id: 'a' } });
+  });
+
+  it('two concurrent syncNow calls never overlap', async () => {
+    let live = 0, max = 0;
+    const f = async () => { live++; max = Math.max(max, live); await new Promise((r) => setTimeout(r, 10)); live--; return ok(); };
+    await Promise.all([syncNow(f), syncNow(f), syncNow(f)]);
+    expect(max).toBe(1);
+  });
+});
