@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAndPull, type Change } from '../lib/sync-server';
+import { applyAndPull, parseSyncBody, type Change } from '../lib/sync-server';
 import type { Item } from '../lib/types';
 import { testDb } from './helpers';
 
@@ -116,5 +116,21 @@ describe('applyAndPull', () => {
     const db = await testDb();
     const r = await push(db, [item('gone', { deletedAt: at(1), updatedAt: at(1) }), item('live')]);
     expect(r.created).toEqual(['live']);
+  });
+  it('null and non-object entries are rejected, not thrown', async () => {
+    const db = await testDb();
+    const r = await applyAndPull(db, { cursor: 0, changes: [null, 5, 'x', [], { table: 'items', row: null }, { table: 'items', row: item('ok') }] as any });
+    expect(r.rejected).toHaveLength(5);
+    expect(pulled(r, 'ok')).toHaveLength(1);
+  });
+});
+
+describe('parseSyncBody', () => {
+  it('cursor must be a finite integer >= 0, changes an array', () => {
+    for (const cursor of [-1, 1.5, Infinity, NaN, '0', null, undefined, 2 ** 60])
+      expect(parseSyncBody({ cursor, changes: [] })).toHaveProperty('error');
+    for (const body of [null, 'x', [], { cursor: 0 }, { cursor: 0, changes: {} }]) expect(parseSyncBody(body)).toHaveProperty('error');
+    expect(parseSyncBody({ cursor: 0, changes: [] })).toEqual({ body: { cursor: 0, changes: [] } });
+    expect(parseSyncBody({ cursor: 42, changes: [null] })).toEqual({ body: { cursor: 42, changes: [null] } });
   });
 });

@@ -61,9 +61,22 @@ async function mergeDuplicate(q: Q, inc: Item): Promise<boolean> {
   return true;
 }
 
+export type SyncBody = { cursor: number; changes: Change[] };
+/** Validates the request shape. Entries of changes are checked per row later (bad ones go to rejected). */
+export function parseSyncBody(b: any): { body: SyncBody } | { error: string } {
+  if (!b || typeof b !== 'object' || !Number.isSafeInteger(b.cursor) || b.cursor < 0 || !Array.isArray(b.changes))
+    return { error: 'body must be { cursor: integer >= 0, changes: [] }' };
+  return { body: { cursor: b.cursor, changes: b.changes } };
+}
+
 export async function applyAndPull(db: Db, body: { cursor: number; changes: Change[] }): Promise<SyncResult> {
   const created: string[] = [], rejected: Rejected[] = [], ignored: { table: Table; id: string }[] = [];
-  for (const { table, row } of body.changes) {
+  for (const c of body.changes as unknown[]) {
+    if (!c || typeof c !== 'object' || !('row' in c) || !c.row || typeof c.row !== 'object') {
+      rejected.push({ table: String((c as any)?.table ?? ''), id: '', error: 'change must be { table, row }' });
+      continue;
+    }
+    const { table, row } = c as Change;
     const id = typeof row?.id === 'string' ? row.id : '';
     const reject = (error: string) => rejected.push({ table: String(table), id, error });
     if (!isTable(table)) { reject('unknown table'); continue; }
