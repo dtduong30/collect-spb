@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from '../lib/build';
 import { neonDb, type Db } from '../lib/db';
 import { readRaw } from '../lib/rawlines';
-import { upsertRows } from '../lib/upsert';
+import { insertNewRows } from '../lib/insert-new-rows';
 
 export async function runImport({ raw, db, now = new Date() }: { raw: string; db?: Db; now?: Date }) {
   const r = build(readRaw(raw), now);
@@ -21,11 +21,11 @@ export async function runImport({ raw, db, now = new Date() }: { raw: string; db
   };
   // one transaction: a url_canon/code collision anywhere rolls back every table
   await db?.transaction(async (tx) => {
-    await upsertRows(tx, 'collections', r.collections);
-    await upsertRows(tx, 'sites', r.sites);
-    await upsertRows(tx, 'people', r.people);
-    await upsertRows(tx, 'tags', r.tags);
-    await upsertRows(tx, 'items', r.items);
+    await insertNewRows(tx, 'collections', r.collections);
+    await insertNewRows(tx, 'sites', r.sites);
+    await insertNewRows(tx, 'people', r.people);
+    await insertNewRows(tx, 'tags', r.tags);
+    await insertNewRows(tx, 'items', r.items);
     for (const p of r.links.discordPosts)
       await tx.query(`insert into discord_posts (item_id, channel_id, thread_id, managed) values ($1, $2, $3, false)
                       on conflict (item_id) do nothing`, [p.itemId, p.channelId, p.threadId]);
