@@ -44,6 +44,12 @@ describe('build', () => {
     expect(r.suggestions).toContainEqual(expect.objectContaining({ kind: 'person', a: 'p_liavarkova', b: 'p_liavarcova' }));
     expect(r.suggestions.some((s) => s.kind === 'tag')).toBe(false);
   });
+  it('a pỏn-corn performer thread line belongs to that person', () => {
+    const r = build([L('https://ex1.test/v/5 demo', { src: 'discord', ch: 'pỏn-corn', grp: 'Alyx Star', nsfw: true, perfThread: true, threadId: 'th9' })], now);
+    expect(r.people.map((p) => p.id)).toEqual(['p_alyxstar']);
+    expect(r.items[0].people).toEqual(['p_alyxstar']);
+    expect(r.links.personThreads).toEqual([{ personId: 'p_alyxstar', threadId: 'th9' }]);
+  });
   it('bare person-name lines become people, not items', () => {
     const r = build([L('Jane Roe'), L('https://ex1.test/v/1 a')], now);
     expect(r.items).toHaveLength(1);

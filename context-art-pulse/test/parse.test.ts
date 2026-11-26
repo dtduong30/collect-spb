@@ -20,6 +20,14 @@ describe('parseLine', () => {
     const d = p('[Nice clip](https://ex1.test/v/1) a, b');
     expect(d).toMatchObject({ kind: 'video', title: 'Nice clip', url: 'https://ex1.test/v/1', tags: ['a', 'b'] });
   });
+  it('label url', () => {
+    expect(p('Rainy day clip https://ex1.test/v/3')).toMatchObject({ kind: 'video', title: 'Rainy day clip', url: 'https://ex1.test/v/3' });
+    expect(p('Rainy day clip - link: https://ex1.test/v/4').title).toBe('Rainy day clip');
+  });
+  it('inbox: maybe a person name, title to look up', () => {
+    expect(inboxReason(p('https://ex1.test/v/6 - lena brook'))).toBe('Có phải tên người?');
+    expect(inboxReason(p('Some film to find', { grp: 'Context tìm sau' }))).toBe('Tiêu đề cần tìm');
+  });
   it('url - person, tag', () => {
     const d = p('https://ex1.test/v/2 - Jane Roe, vu to');
     expect(d.people).toEqual(['Jane Roe']);
