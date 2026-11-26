@@ -8,7 +8,7 @@ directory = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "quote-vault"
-database_id = "TBD-after-create"
+database_id = "7136a221-bf81-472e-a49e-57cab8e02b27"
 migrations_dir = "migrations"
 
 [triggers]
