@@ -8,9 +8,9 @@ test('migration seeds Inbox', async () => {
   assert.deepEqual(results, [{ name: 'Inbox' }]);
 });
 
-test('collection names are unique', () => {
+test('collection names are unique', async () => {
   const db = makeDB();
   const ins = () => db.prepare('INSERT INTO collections (name) VALUES (?)').bind('A').run();
-  ins();
-  assert.throws(ins);
+  await ins();
+  await assert.rejects(ins);
 });
