@@ -6,6 +6,7 @@ export type ModeState = { mode: 'sfw' | 'adult'; vaultOpen: boolean };
 const IDLE_MS = 5 * 60_000;
 let state: ModeState = { mode: 'sfw', vaultOpen: false };
 const subs = new Set<() => void>();
+let last = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function set(next: ModeState) {
@@ -23,9 +24,16 @@ export function lock() {
 /** Resets the idle timer; runs only while adult. */
 export function touch() {
   clearTimeout(timer);
-  if (state.mode === 'adult') timer = setTimeout(lock, IDLE_MS);
+  if (state.mode !== 'adult') return;
+  if (Date.now() - last > IDLE_MS) return lock(); // timers don't run while a PWA is suspended
+  last = Date.now();
+  timer = setTimeout(lock, IDLE_MS);
 }
-function unlock() { set({ mode: 'adult', vaultOpen: false }); touch(); }
+/** Call on visibilitychange/focus. */
+export function checkIdle() { if (state.mode === 'adult' && Date.now() - last > IDLE_MS) lock(); }
+function unlock() { set({ mode: 'adult', vaultOpen: false }); last = Date.now(); touch(); }
+// Changing the gate needs either no PIN yet or an unlocked session.
+async function mayChangeGate() { return state.mode === 'adult' || !(await db.meta.get('pin')); }
 export function openVault() { if (state.mode === 'adult') { set({ ...state, vaultOpen: true }); touch(); } }
 export const closeVault = () => set({ ...state, vaultOpen: false });
 
@@ -37,6 +45,7 @@ async function hash(pin: string, salt: Uint8Array) {
 
 export async function setPin(pin: string) {
   if (!/^\d{4,6}$/.test(pin)) throw new Error('PIN must be 4-6 digits');
+  if (!(await mayChangeGate())) throw new Error('unlock first');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   await db.meta.put({ key: 'pin', value: { salt: hex(salt), hash: await hash(pin, salt) } });
 }
@@ -62,6 +71,7 @@ export async function unlockWithPlatformAuth(): Promise<boolean> {
     if (saved) {
       if (!(await c.get({ publicKey: { challenge, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: saved }] } }))) return false;
     } else {
+      if (!(await mayChangeGate())) return false;
       const cred = (await c.create({ publicKey: {
         challenge, rp: { name: 'art-pulse' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'me', displayName: 'me' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],

@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { getSnapshot, lock, setPin, subscribe, touch, unlockWithPin, unlockWithPlatformAuth, visible, visiblePeople, visibleSites, openVault } from '../lib/mode';
+import { checkIdle, getSnapshot, lock, setPin, subscribe, touch, unlockWithPin, unlockWithPlatformAuth, visible, visiblePeople, visibleSites, openVault } from '../lib/mode';
 
 const it_ = (id: string, o: Record<string, unknown> = {}) => ({ id, people: [], siteId: null, nsfw: false, secret: false, deletedAt: null, ...o }) as any;
 
-beforeEach(async () => { await db.meta.clear(); lock(); await setPin('1234'); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+beforeEach(async () => { await db.meta.clear(); lock(); await setPin('1234'); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
 afterEach(() => vi.useRealTimers());
 
 describe('mode', () => {
@@ -59,5 +59,29 @@ describe('mode', () => {
   });
   it('platform auth false without navigator.credentials', async () => {
     expect(await unlockWithPlatformAuth()).toBe(false);
+  });
+  it('setPin while sfw with a PIN set is rejected; old PIN still works', async () => {
+    await expect(setPin('0000')).rejects.toThrow();
+    expect(await unlockWithPin('0000')).toBe(false);
+    expect(await unlockWithPin('1234')).toBe(true);
+    await setPin('5678'); lock();
+    expect(await unlockWithPin('5678')).toBe(true);
+  });
+  it('platform enrolment refused in sfw when PIN exists', async () => {
+    const create = vi.fn();
+    vi.stubGlobal('navigator', { credentials: { create, get: vi.fn() } });
+    expect(await unlockWithPlatformAuth()).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+  it('suspended timers: touch / checkIdle lock after 6 min wall clock', async () => {
+    await unlockWithPin('1234');
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    touch();
+    expect(getSnapshot().mode).toBe('sfw');
+    await unlockWithPin('1234');
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    checkIdle();
+    expect(getSnapshot().mode).toBe('sfw');
   });
 });
