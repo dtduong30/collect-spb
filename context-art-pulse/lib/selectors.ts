@@ -1,6 +1,6 @@
 // Pure list selectors for the Xem space. Callers pass items already filtered by mode.visible.
 import { fold } from './fold';
-import type { Item, Tag } from './types';
+import type { Collection, Item, Person, Site, Tag } from './types';
 
 /** Display title: the fetched title when the server found one. */
 export const titleOf = (it: Item) => it.fetchedTitle || it.title;
@@ -43,4 +43,66 @@ export function tagFacets(items: Item[], tags: Tag[], group: string, limit = 5):
   const all = [...count].filter(([, n]) => n >= 2).map(([id, n]) => ({ tag: byId.get(id)!, n }))
     .sort((a, b) => b.n - a.n || fold(a.tag.name).localeCompare(fold(b.tag.name)));
   return { top: all.slice(0, limit), more: Math.max(0, all.length - limit) };
+}
+
+// People, sources and the vault. Callers pass items already filtered by mode.visible (`vis`).
+// Rule R8: secret and deleted items appear only in the vault; archived ones are left out of counts and lists.
+const live = (i: Item) => !i.deletedAt && !i.secret && !i.archived;
+
+/** Synthetic site for a person's items with no site. */
+export const NO_SITE: Site = { id: '', name: 'Khác', domains: [], folder: false, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 };
+
+/** People with at least one live item: count and top 2 tag ids by frequency. Most items first. */
+export function personSummary(items: Item[], people: Map<string, Person>): { person: Person; n: number; tags: string[] }[] {
+  const acc = new Map<string, { n: number; tags: Map<string, number> }>();
+  for (const i of items.filter(live)) {
+    for (const pid of i.people) {
+      const a = acc.get(pid) ?? { n: 0, tags: new Map() };
+      a.n++;
+      for (const t of i.tags) a.tags.set(t, (a.tags.get(t) ?? 0) + 1);
+      acc.set(pid, a);
+    }
+  }
+  return [...acc]
+    .filter(([id]) => { const p = people.get(id); return p && !p.deletedAt && !p.mergedInto; })
+    .map(([id, a]) => ({ person: people.get(id)!, n: a.n, tags: [...a.tags].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).slice(0, 2).map(([t]) => t) }))
+    .sort((a, b) => b.n - a.n || fold(a.person.name).localeCompare(fold(b.person.name)));
+}
+
+/** A person's items grouped by site, watch items first inside a group, groups by count desc. Items without a site go to NO_SITE ("Khác"). */
+export function personGroups(items: Item[], personId: string, sites: Map<string, Site>): { site: Site; items: Item[] }[] {
+  const mine = sortItems(items.filter((i) => live(i) && i.people.includes(personId)), 'new');
+  const bySite = new Map<string, Item[]>();
+  for (const i of [...mine.filter((i) => i.type === 'watch'), ...mine.filter((i) => i.type !== 'watch')]) {
+    const k = i.siteId && sites.has(i.siteId) ? i.siteId : '';
+    bySite.set(k, [...(bySite.get(k) ?? []), i]);
+  }
+  return [...bySite]
+    .map(([k, arr]) => ({ site: k ? sites.get(k)! : NO_SITE, items: arr }))
+    .sort((a, b) => b.items.length - a.items.length || fold(a.site.name).localeCompare(fold(b.site.name)));
+}
+
+/** A site's live items, newest first (inbox items included, the list marks them ⏳). */
+export const siteItems = (items: Item[], siteId: string) => sortItems(items.filter((i) => live(i) && i.siteId === siteId), 'new');
+
+/** Vault list: secret, non-deleted items, newest first. */
+export const vaultItems = (items: Item[]) => sortItems(items.filter((i) => i.secret && !i.deletedAt), 'new');
+
+export type SourceRow = { site: Site; n: number; inbox: number };
+/** Folders (sites with folder:true) and the other sites, each with link count and inbox count; sites with no live item are dropped.
+ *  `sites` holds the top 12 by link count, `total` is how many exist (the UI shows "tất cả"). */
+export function sourceSummary(items: Item[], sites: Site[], top = 12): { folders: SourceRow[]; sites: SourceRow[]; total: number } {
+  const acc = new Map<string, SourceRow>();
+  const byId = new Map(sites.filter((s) => !s.deletedAt).map((s) => [s.id, s]));
+  for (const i of items.filter(live)) {
+    const s = i.siteId ? byId.get(i.siteId) : undefined;
+    if (!s) continue;
+    const r = acc.get(s.id) ?? { site: s, n: 0, inbox: 0 };
+    r.n++;
+    if (i.inbox) r.inbox++;
+    acc.set(s.id, r);
+  }
+  const sorted = [...acc.values()].sort((a, b) => b.n - a.n || fold(a.site.name).localeCompare(fold(b.site.name)));
+  const rest = sorted.filter((r) => !r.site.folder);
+  return { folders: sorted.filter((r) => r.site.folder), sites: rest.slice(0, top), total: rest.length };
 }

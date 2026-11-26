@@ -5,7 +5,6 @@ import { fold } from '@/lib/fold';
 import type { Item } from '@/lib/types';
 import type { Ctx } from './App';
 import { ICON, KIND_NAME } from './ItemList';
-import type { Tab } from './TabBar';
 
 const STATUSES = ['Sẽ xem', 'Đang xem', 'Đã xem'] as const;
 
@@ -22,10 +21,10 @@ function target(it: Item, ctx: Ctx): string {
   return viet ? '⭐phim-việt-đỉnk-kout' : '🍿blockbuster-boulevard';
 }
 
-type Props = { item: Item; ctx: Ctx; onClose: () => void; onGo: (t: Tab) => void };
+type Props = { item: Item; ctx: Ctx; onClose: () => void; onPerson: (id: string) => void; onSite: (id: string) => void };
 
 // Keyed by item id in App, so the note/progress drafts reset per item.
-export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
+export default function Detail({ item: it, ctx, onClose, onPerson, onSite }: Props) {
   const [note, setNote] = useState(it.note ?? '');
   const [progress, setProgress] = useState(it.progress ?? '');
   const [err, setErr] = useState('');
@@ -44,9 +43,8 @@ export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
   };
   const site = it.siteId ? ctx.sites.get(it.siteId) : undefined;
   const col = it.collectionId ? ctx.collections.get(it.collectionId) : undefined;
-  const chip = (label: string, tab: Tab, key: string) => (
-    // ponytail: goes to the space only; Tasks 11/12 open the person/site page
-    <button key={key} type="button" className="chip" onClick={() => onGo(tab)}>{label}</button>
+  const chip = (label: string, open: (id: string) => void, id: string) => (
+    <button key={id} type="button" className="chip" onClick={() => open(id)}>{label}</button>
   );
 
   return (
@@ -60,7 +58,7 @@ export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
       <dl>
         {it.url && <><dt>Link</dt><dd style={{ paddingTop: 10 }}><a href={it.url} target="_blank" rel="noreferrer noopener">{it.url}</a></dd></>}
         {it.code && <><dt>Mã</dt><dd style={{ paddingTop: 10 }}>{it.code}</dd></>}
-        {it.people.length > 0 && <><dt>Người</dt><dd className="chips">{it.people.map((id) => chip(ctx.people.get(id)?.name ?? id, 'nguoi', id))}</dd></>}
+        {it.people.length > 0 && <><dt>Người</dt><dd className="chips">{it.people.map((id) => chip(ctx.people.get(id)?.name ?? id, onPerson, id))}</dd></>}
         {it.tags.length > 0 && <><dt>Tag</dt><dd className="chips">{it.tags.map((id) => <span key={id} className="chip">{ctx.tags.get(id)?.name ?? id}</span>)}</dd></>}
         {it.type === 'watch' && (
           <><dt>Trạng thái</dt><dd className="chips">
@@ -72,7 +70,7 @@ export default function Detail({ item: it, ctx, onClose, onGo }: Props) {
         <dt>Tiến độ</dt>
         <dd><input className="inp" value={progress} placeholder="vd. 42:10, tập 3" onChange={(e) => { setProgress(e.target.value); dirty.current = { ...dirty.current, progress: e.target.value }; }}
           onBlur={() => { if (dirty.current.progress !== undefined) save(); }} /></dd>
-        {site && <><dt>Nguồn</dt><dd className="chips">{chip(site.name, 'nguon', site.id)}</dd></>}
+        {site && <><dt>Nguồn</dt><dd className="chips">{chip(site.name, onSite, site.id)}</dd></>}
         {col && <><dt>Bộ sưu tập</dt><dd style={{ paddingTop: 10 }}>{col.name}</dd></>}
         <dt>Discord</dt>
         <dd>

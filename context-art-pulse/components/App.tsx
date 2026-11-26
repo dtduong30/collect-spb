@@ -10,12 +10,14 @@ import Detail from './Detail';
 import Header from './Header';
 import ItemList from './ItemList';
 import TabBar, { type Tab } from './TabBar';
+import Nguoi from './Nguoi';
+import Nguon from './Nguon';
 import Xem from './Xem';
 
 export type Ctx = { people: Map<string, Person>; tags: Map<string, Tag>; sites: Map<string, Site>; collections: Map<string, Collection> };
 
 // Tasks 11–12 replace these.
-const LATER: Record<Exclude<Tab, 'xem'>, string> = { nguoi: 'Người: sắp có.', nguon: 'Nguồn: sắp có.', hopthu: 'Hộp thư: sắp có.' };
+const LATER = 'Hộp thư: sắp có.';
 const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
 
 export default function App() {
@@ -26,6 +28,8 @@ export default function App() {
   const sites = useLiveQuery(() => db.sites.toArray(), [], []);
   const collections = useLiveQuery(() => db.collections.toArray(), [], []);
   const [tab, setTab] = useState<Tab>('xem');
+  const [personId, setPersonId] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
   const qRef = useRef<HTMLInputElement>(null);
@@ -61,14 +65,20 @@ export default function App() {
   const sel = selId ? vis.find((i) => i.id === selId) : undefined;
   useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
 
-  const go = (t: Tab) => { setTab(t); setQ(''); if (innerWidth < 900) setSelId(null); };
+  // Leaving a space (or opening a person/site page) also leaves the vault and any sub-page.
+  const go = (t: Tab, person: string | null = null, site: string | null = null) => {
+    setTab(t); setQ(''); setPersonId(person); setSiteId(site); mode.closeVault();
+    if (innerWidth < 900) setSelId(null);
+  };
+  const openPerson = (id: string) => go('nguoi', id);
+  const openSite = (id: string) => go('nguon', null, id);
   const list = { ctx, selId, onSelect: setSelId };
 
   return (
     <>
       <header>
         <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} />
-        <TabBar tab={tab} onTab={go} />
+        <TabBar tab={tab} onTab={(t) => go(t)} />
       </header>
       <div className="wrap">
         <main>
@@ -77,7 +87,7 @@ export default function App() {
               {results.people.length > 0 && (
                 <>
                   <h3 className="sec"><span>Người · {results.people.length}</span></h3>
-                  <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => go('nguoi')}>{p.name}</button>)}</div>
+                  <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => openPerson(p.id)}>{p.name}</button>)}</div>
                 </>
               )}
               {results.watch.length > 0 && <><h3 className="sec"><span>Xem · {results.watch.length}</span></h3><ItemList items={results.watch.slice(0, 30)} {...list} /></>}
@@ -88,13 +98,17 @@ export default function App() {
             </div>
           ) : tab === 'xem' ? (
             <Xem items={vis} tags={tags} {...list} />
+          ) : tab === 'nguoi' ? (
+            <Nguoi items={vis}personId={personId} onPerson={(id) => go('nguoi', id)} {...list} />
+          ) : tab === 'nguon' ? (
+            <Nguon items={vis}siteId={siteId} onSite={(id) => go('nguon', null, id)} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
           ) : (
-            <p className="empty">{LATER[tab]}</p>
+            <p className="empty">{LATER}</p>
           )}
         </main>
         {sel && (
           <aside className="detail">
-            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onGo={go} />
+            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onPerson={openPerson} onSite={openSite} />
           </aside>
         )}
       </div>

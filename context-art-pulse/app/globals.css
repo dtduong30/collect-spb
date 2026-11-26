@@ -78,3 +78,8 @@ h3.sec button{background:none;border:0;color:var(--mu);font-size:14px;min-height
   .hrow{padding:10px 16px;gap:8px}.wrap{padding:16px 16px 100px}
   .brand{display:none}
 }
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.card{display:flex;flex-direction:column;gap:2px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--s1);text-align:left}
+.card:hover{border-color:var(--mu)}
+.card .meta{font-size:14px;color:var(--mu)}
