@@ -4,3 +4,10 @@
 
 # art-pulse: generated from raw dumps by extract.py
 context-art-pulse/raw/data.js
+
+# art-pulse
+context-art-pulse/node_modules/
+context-art-pulse/.next/
+context-art-pulse/.vercel/
+context-art-pulse/.env*
+!context-art-pulse/.env.example

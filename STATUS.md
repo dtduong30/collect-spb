@@ -1,6 +1,6 @@
 # STATUS (updated 2026-11-26)
 Side: personal
-Stage: 2 plan (plan viết xong, chờ duyệt)
+Stage: 2 plan (plan đã duyệt 2026-11-26)
 
 ## Now
 - collect Worker live: cron `$collect` mỗi 2h, Telegram báo khi lỗi.
@@ -10,8 +10,8 @@ Stage: 2 plan (plan viết xong, chờ duyệt)
 - Dữ liệu thô ở `context-art-pulse/raw/`, đã commit (repo giữ public, chủ repo chọn lại 2026-11-26).
 
 ## Next
-1. Duyệt plan, chọn cách chạy (subagent-driven hay native).
-2. Build theo plan (Stage 3), bắt đầu Task 1.
+1. Chạy tay `context-art-pulse/RUNBOOK.md` mục 1: tạo Neon (Singapore, account riêng) + project Vercel `art-pulse`, gắn `DATABASE_URL`.
+2. Build (Stage 3) bằng worker pane qua `rex-orchestrate`, bắt đầu Task 1.
 
 ## Open
 - Repo PUBLIC và `raw/` có dòng Safe-text/mật khẩu trong lịch sử git: chủ repo chấp nhận.
