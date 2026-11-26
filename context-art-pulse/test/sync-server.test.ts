@@ -62,6 +62,15 @@ describe('applyAndPull', () => {
     expect(again.rejected).toEqual([]); // a retried push (lost response) merges again, idempotently
     expect(pulled(again, 'old')[0].sources).toHaveLength(2);
   });
+  it('unique-conflict merge keeps the stored updated_at but bumps seq', async () => {
+    const db = await testDb();
+    const a = await push(db, [item('old', { urlCanon: 'ex1/v/1', updatedAt: at(0) })]);
+    const seq0 = pulled(a, 'old')[0].seq;
+    const r = await push(db, [item('new', { urlCanon: 'ex1/v/1', people: ['p_b'], updatedAt: at(30) })]);
+    const old = pulled(r, 'old')[0];
+    expect(old).toMatchObject({ updatedAt: at(0), people: ['p_b'] });
+    expect(old.seq).toBeGreaterThan(seq0);
+  });
   it('bad rows are rejected, good rows still apply', async () => {
     const db = await testDb();
     const r = await applyAndPull(db, { cursor: 0, changes: [

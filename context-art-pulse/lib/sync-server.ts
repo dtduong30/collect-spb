@@ -53,9 +53,9 @@ async function mergeDuplicate(q: Q, inc: Item): Promise<boolean> {
   if (!live) return false;
   const cur = fromSql('items', live);
   await q.query(
-    `update items set sources = $2, people = $3, tags = $4, updated_at = greatest(updated_at, $5), seq = nextval('change_seq') where id = $1`,
+    `update items set sources = $2, people = $3, tags = $4, seq = nextval('change_seq') where id = $1`,
     [cur.id, JSON.stringify(union(cur.sources, inc.sources || [], (s) => [s.origin, s.group, s.raw, s.pos].join('\u0000')) /* jsonb reorders keys */),
-      union(cur.people, inc.people || []), union(cur.tags, inc.tags || []), inc.updatedAt],
+      union(cur.people, inc.people || []), union(cur.tags, inc.tags || [])],
   );
   await write(q, 'items', inc, { deleted_at: inc.deletedAt ?? new Date().toISOString() });
   return true;
