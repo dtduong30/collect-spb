@@ -1,0 +1,19 @@
+name = "quote-vault"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quote-vault"
+database_id = "TBD-after-create"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+GUILD_ID = "1547165758549925908"
+FORUM_ID = "1562759428615442453"
