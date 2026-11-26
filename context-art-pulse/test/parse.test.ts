@@ -8,9 +8,9 @@ const p = (t: string, o: Partial<RawLine> = {}) => parseLine(line(t, o));
 describe('fold', () => {
   it('strips marks, đ, case', () => {
     expect(fold('Vú TO Đẹp')).toBe('vu to dep');
-    expect(key('Kayden kross')).toBe('kaydenkross');
+    expect(key('Mara vale')).toBe('maravale');
     expect(key('Vú TO, Đẹp!')).toBe('vutodep');
-    expect(key('三上 悠亜')).toBe('三上悠亜');
+    expect(key('山野 花子')).toBe('山野花子');
     expect(key('がき')).not.toBe(key('かき'));
   });
 });
@@ -71,11 +71,11 @@ describe('parseLine', () => {
 
 describe('urls and sites', () => {
   it('canonUrl collapses mirrors, www, tracking params, trailing slash', () => {
-    expect(canonUrl('https://www.porn93.vip/v/1/?utm_source=x')).toBe(canonUrl('https://porn93.cc/v/1'));
-    expect(canonUrl('https://missav123.com/a')).toBe(canonUrl('https://missav.live/a'));
+    expect(canonUrl('https://www.clip93.vip/v/1/?utm_source=x')).toBe(canonUrl('https://clip93.cc/v/1'));
+    expect(canonUrl('https://vidbox123.com/a')).toBe(canonUrl('https://vidbox.live/a'));
   });
   it('siteOf', () => {
-    expect(siteOf('https://porn00.test').key).not.toBe(siteOf('https://porn93.test').key);
+    expect(siteOf('https://clip00.test').key).not.toBe(siteOf('https://clip93.test').key);
     expect(siteOf('https://mega.nz/x')).toMatchObject({ name: 'Mega', folder: true });
   });
 });

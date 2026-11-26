@@ -8,7 +8,7 @@ const L = (t: string, o: Partial<RawLine> = {}): RawLine => ({ src: 'notepad-a',
 
 describe('build', () => {
   it('mirror urls merge into one item with both sources', () => {
-    const r = build([L('https://www.porn93.vip/v/1/?utm_source=x a'), L('https://porn93.cc/v/1 b')], now);
+    const r = build([L('https://www.clip93.vip/v/1/?utm_source=x a'), L('https://clip93.cc/v/1 b')], now);
     expect(r.items).toHaveLength(1);
     expect(r.items[0].sources).toHaveLength(2);
     expect(r.items[0].tags.sort()).toEqual(['t_a', 't_b']);
@@ -20,10 +20,10 @@ describe('build', () => {
     expect(r.items[0].code).toBe('ABC-123');
   });
   it('people collapse by folded key', () => {
-    const r = build([L('https://ex1.test/v/1 - Kayden kross'), L('https://ex1.test/v/2 - Kayden Kross')], now);
-    expect(r.people.map((p) => p.id)).toEqual(['p_kaydenkross']);
-    expect(personId('Kayden Kross')).toBe('p_kaydenkross');
-    expect(r.items.every((i) => i.people[0] === 'p_kaydenkross')).toBe(true);
+    const r = build([L('https://ex1.test/v/1 - Mara vale'), L('https://ex1.test/v/2 - Mara Vale')], now);
+    expect(r.people.map((p) => p.id)).toEqual(['p_maravale']);
+    expect(personId('Mara Vale')).toBe('p_maravale');
+    expect(r.items.every((i) => i.people[0] === 'p_maravale')).toBe(true);
   });
   it('spelling with diacritics wins', () => {
     const r = build([L('https://ex1.test/v/1 - vu to'), L('https://ex1.test/v/2 - vú to')], now);
@@ -38,10 +38,10 @@ describe('build', () => {
     expect(new Date(at('https://ex1.test/v/3')).toISOString()).toBe(new Date(ts).toISOString());
   });
   it('suggestions: typos yes, combos no', () => {
-    expect(similar('Mia Malkova', 'Mia Malcova')).toBeGreaterThanOrEqual(0.72);
-    const r = build([L('https://ex1.test/v/1 - Mia Malkova'), L('https://ex1.test/v/2 - Mia Malcova'),
+    expect(similar('Lia Varkova', 'Lia Varcova')).toBeGreaterThanOrEqual(0.72);
+    const r = build([L('https://ex1.test/v/1 - Lia Varkova'), L('https://ex1.test/v/2 - Lia Varcova'),
       L('https://ex1.test/v/3 đít to'), L('https://ex1.test/v/4 đít to vú to')], now);
-    expect(r.suggestions).toContainEqual(expect.objectContaining({ kind: 'person', a: 'p_miamalkova', b: 'p_miamalcova' }));
+    expect(r.suggestions).toContainEqual(expect.objectContaining({ kind: 'person', a: 'p_liavarkova', b: 'p_liavarcova' }));
     expect(r.suggestions.some((s) => s.kind === 'tag')).toBe(false);
   });
   it('bare person-name lines become people, not items', () => {
@@ -68,13 +68,13 @@ describe('build', () => {
   });
   it('titles with no [a-z0-9] stay separate items', () => {
     const q = { grp: 'Context tìm sau' };
-    const r = build([L('三上悠亜', q), L('河北彩花', q), L('かき', q), L('がき', q), L('🇻🇳'), L('🔞 🇻🇳'), L('----'), L('||')], now);
-    expect(r.items.map((i) => i.title).sort()).toEqual(['----', '||', 'かき', 'がき', '三上悠亜', '河北彩花', '🇻🇳', '🔞 🇻🇳'].sort());
+    const r = build([L('山野花子', q), L('川口月子', q), L('かき', q), L('がき', q), L('🇻🇳'), L('🔞 🇻🇳'), L('----'), L('||')], now);
+    expect(r.items.map((i) => i.title).sort()).toEqual(['----', '||', 'かき', 'がき', '山野花子', '川口月子', '🇻🇳', '🔞 🇻🇳'].sort());
     expect(r.stats.merged).toBe(0);
   });
   it('same non-Latin title still merges; Latin dedupe unchanged', () => {
     const q = { grp: 'Context tìm sau' };
-    expect(build([L('三上悠亜', q), L('三上悠亜 ', q)], now).items).toHaveLength(1);
+    expect(build([L('山野花子', q), L('山野花子 ', q)], now).items).toHaveLength(1);
     expect(build([L('🇻🇳'), L('🇻🇳')], now).items).toHaveLength(1);
     expect(build([L('Đít To!', q), L('dit to', q)], now).items).toHaveLength(1);
   });
