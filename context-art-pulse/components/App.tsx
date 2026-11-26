@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/local';
 import * as mode from '@/lib/mode';
 import { buildIndex, search } from '@/lib/search';
+import { personPageOk, sitePageOk } from '@/lib/selectors';
 import { startSyncTriggers } from '@/lib/sync-client';
 import type { Collection, Person, Site, Tag } from '@/lib/types';
 import Detail from './Detail';
@@ -62,6 +63,10 @@ export default function App() {
   const results = useMemo(() => (q.trim() ? search(ix, q, mode.visible) : null), [ix, q, m]);
 
   // Locking (or a sync deleting the row) closes a detail that is no longer visible.
+  // A person/site page that is no longer visible (locked to SFW, row deleted) falls back to the list and is cleared.
+  const pPage = personPageOk(vis, personId) ? personId : null;
+  const sPage = sitePageOk(vis, siteId) ? siteId : null;
+  useEffect(() => { if (personId && !pPage) setPersonId(null); if (siteId && !sPage) setSiteId(null); }, [personId, pPage, siteId, sPage]);
   const sel = selId ? vis.find((i) => i.id === selId) : undefined;
   useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
 
@@ -99,9 +104,9 @@ export default function App() {
           ) : tab === 'xem' ? (
             <Xem items={vis} tags={tags} {...list} />
           ) : tab === 'nguoi' ? (
-            <Nguoi items={vis}personId={personId} onPerson={(id) => go('nguoi', id)} {...list} />
+            <Nguoi items={vis} personId={pPage}onPerson={(id) => go('nguoi', id)} {...list} />
           ) : tab === 'nguon' ? (
-            <Nguon items={vis}siteId={siteId} onSite={(id) => go('nguon', null, id)} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
+            <Nguon items={vis} siteId={sPage}onSite={(id) => go('nguon', null, id)} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
           ) : (
             <p className="empty">{LATER}</p>
           )}

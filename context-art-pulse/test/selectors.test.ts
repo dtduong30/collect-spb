@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { lock, visible } from '../lib/mode';
-import { NO_SITE, personGroups, personSummary, siteItems, sourceSummary, vaultItems } from '../lib/selectors';
+import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems } from '../lib/selectors';
 import type { Item, Person, Site } from '../lib/types';
 
 let n = 0;
@@ -86,6 +86,20 @@ describe('sourceSummary', () => {
     expect(r.sites[0].site.id).toBe('s13');
     expect(r.folders.map((x) => [x.site.id, x.n])).toEqual([['f', 1]]);
     expect(sourceSummary(items, many, Infinity).sites.find((x) => x.site.id === 's00')).toMatchObject({ n: 2, inbox: 1 });
+  });
+});
+
+describe('person/site pages close when no longer visible', () => {
+  it('nsfw-only person and site pages are not ok in sfw, ok when items are visible', () => {
+    const items = [item({ people: ['p'], siteId: 's', nsfw: true })];
+    lock();
+    const vis = items.filter(visible);
+    expect(personPageOk(vis, 'p')).toBe(false);
+    expect(sitePageOk(vis, 's')).toBe(false);
+    expect(personPageOk(items, 'p')).toBe(true);
+    expect(sitePageOk(items, 's')).toBe(true);
+    expect(personPageOk(items, null)).toBe(false);
+    expect(personPageOk([item({ people: ['p'], deletedAt: 'x' })], 'p')).toBe(false);
   });
 });
 

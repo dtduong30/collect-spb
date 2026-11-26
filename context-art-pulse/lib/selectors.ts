@@ -85,6 +85,10 @@ export function personGroups(items: Item[], personId: string, sites: Map<string,
 /** A site's live items, newest first (inbox items included, the list marks them ⏳). */
 export const siteItems = (items: Item[], siteId: string) => sortItems(items.filter((i) => live(i) && i.siteId === siteId), 'new');
 
+/** A person/site page may render only while one of its items is visible (`items` = mode-visible); else callers fall back to the list. */
+export const personPageOk = (items: Item[], id: string | null) => !!id && items.some((i) => live(i) && i.people.includes(id));
+export const sitePageOk = (items: Item[], id: string | null) => !!id && items.some((i) => live(i) && i.siteId === id);
+
 /** Vault list: secret, non-deleted items, newest first. */
 export const vaultItems = (items: Item[]) => sortItems(items.filter((i) => i.secret && !i.deletedAt), 'new');
 
