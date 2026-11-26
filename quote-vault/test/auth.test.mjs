@@ -15,7 +15,8 @@ test('cookie roundtrip', async () => {
 
 test('tampered sig rejected', async () => {
   const v = val(await makeCookie(S));
-  const bad = v.slice(0, -1) + (v.endsWith('A') ? 'B' : 'A');
+  const dot = v.indexOf('.') + 1; // flip the sig's FIRST char: the last one carries only 4 bits
+  const bad = v.slice(0, dot) + (v[dot] === 'A' ? 'B' : 'A') + v.slice(dot + 1);
   assert.equal(await isAuthed(req(bad), S), false);
 });
 
