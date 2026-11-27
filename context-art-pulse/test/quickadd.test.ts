@@ -18,9 +18,14 @@ beforeEach(async () => { await Promise.all([db.items, db.people, db.tags, db.sit
 
 describe('preview', () => {
   it('blank and whitespace lines are skipped; junk does not crash', () => {
-    const r = preview('\n   \n\t\n-\n' + 'x'.repeat(2048) + '\n', ctx());
-    expect(r).toHaveLength(2);
+    const r = preview('\n   \n\t\n' + 'x'.repeat(2048) + '\n', ctx());
+    expect(r).toHaveLength(1);
     expect(r.every((l) => l.dest === 'Xem')).toBe(true);
+  });
+
+  it('separator lines with no letter or digit are skipped', () => {
+    const r = preview('-\n-----\n•\n — \n***\nMidsommar\n', ctx());
+    expect(r.map((l) => l.draft.title)).toEqual(['Midsommar']);
   });
 
   it('a URL whose mirror + tracking params match an existing item is "Đã có"', () => {
@@ -107,6 +112,18 @@ describe('commit', () => {
     expect(rows[1]!.sources).toHaveLength(2);
     expect(await db.people.get('p_lenahart')).toMatchObject({ name: 'Lena Hart' });
     expect(await db.items.count()).toBe(2);
+  });
+
+  it('a name merged along a chain links the live end and leaves the losers alone', async () => {
+    await db.people.bulkPut([
+      { id: 'p_annlee', name: 'Ann Lee', aliases: [], mergedInto: 'p_annle', ...base, deletedAt: 'x' },
+      { id: 'p_annle', name: 'Ann Le', aliases: [], mergedInto: 'p_anlee', ...base, deletedAt: 'x' },
+      { id: 'p_anlee', name: 'An Lee', aliases: ['ann'], mergedInto: null, ...base },
+    ]);
+    const [id] = await commit(preview('https://clipzone.net/watch/q1 - Ann Lee', ctx()));
+    expect((await db.items.get(id))!.people).toEqual(['p_anlee']);
+    expect(await db.people.get('p_annlee')).toMatchObject({ mergedInto: 'p_annle', deletedAt: 'x' });
+    expect((await db.people.get('p_anlee'))!.aliases).toEqual(['ann']);
   });
 
   it('a new site is never marked nsfw by quick add, so a later SFW add stays SFW', async () => {

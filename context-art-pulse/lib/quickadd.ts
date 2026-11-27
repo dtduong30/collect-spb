@@ -1,7 +1,7 @@
 // Quick add (spec §6.9): typed lines → live preview → Dexie rows. Client-safe (no build.ts: it pulls node:crypto).
 import { ulid } from 'ulid';
-import { db, write } from './local';
-import { personId, siteId, tagId } from './names';
+import { db, update, write } from './local';
+import { personId, resolve, siteId, tagId } from './names';
 import { canonUrl, inboxReason, itemKey, normCode, parseLine, siteOf, tagGroup, type Draft, type Kind } from './parse';
 import type { Item, Site } from './types';
 
@@ -45,7 +45,8 @@ function withKind(l: PreviewLine, kind: Kind, ctx: QuickCtx): PreviewLine {
 
 export function preview(text: string, ctx: QuickCtx): PreviewLine[] {
   const ts = new Date().toISOString();
-  return text.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => {
+  // a line with no letter or digit (blank, `-`, `-----`, `•`) is a separator, not an item
+  return text.split('\n').map((t) => t.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t)).map((t) => {
     // src 'app' + nsfw picks the text-only kind: film in SFW, query in 18+ (R3)
     const l = finish(parseLine({ src: 'app', grp: 'Thêm nhanh', nsfw: ctx.mode === 'adult', tags: [], t, ts }), ctx);
     const k = ctx.kinds?.get(t);
@@ -57,18 +58,19 @@ export function preview(text: string, ctx: QuickCtx): PreviewLine[] {
 export const cycleKind = (l: PreviewLine, ctx: QuickCtx): PreviewLine =>
   withKind(l, CYCLE[(CYCLE.indexOf(l.draft.kind) + 1) % CYCLE.length], ctx);
 
-/** Person/Tag rows for these names (existing rows are left alone; merged ones resolve to the winner). Returns ids. */
+/** Person/Tag rows for these names (existing rows are left alone; merged ones resolve to the live end of the chain). Returns ids. */
 async function ensure(table: 'people' | 'tags', names: string[]): Promise<string[]> {
   const ids: string[] = [];
   for (const name of names) {
     const id = (table === 'people' ? personId : tagId)(name);
     if (id.length < 3) continue; // nothing left after folding
+    const end = await resolve((x) => db[table].get(x), id);
+    if (end) { ids.push(end.id); continue; }
     const cur = await db[table].get(id);
-    if (cur?.mergedInto) { ids.push(cur.mergedInto); continue; }
-    if (!cur || cur.deletedAt) {
-      const row = { id, name, aliases: cur?.aliases ?? [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 };
-      await (table === 'people' ? write('people', row) : write('tags', { ...row, grp: tagGroup(name) }));
-    }
+    // ponytail: a name merged into a deleted row is dropped rather than resurrect the loser
+    if (cur?.mergedInto) continue;
+    const row = { id, name, aliases: cur?.aliases ?? [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 };
+    await (table === 'people' ? write('people', row) : write('tags', { ...row, grp: tagGroup(name) }));
     ids.push(id);
   }
   return [...new Set(ids)];
@@ -87,11 +89,9 @@ export async function commit(lines: PreviewLine[]): Promise<string[]> {
     const tags = await ensure('tags', d.tags);
     const k = itemKey(d);
     // fresh read: the caller's copy can be a render behind
-    const cur = await db.items.get(byKey.get(k) ?? existingId ?? '');
-    if (cur && !cur.deletedAt) {
-      await write('items', { ...cur, sources: [...cur.sources, ...d.sources], people: union(cur.people, people), tags: union(cur.tags, tags) });
-      continue;
-    }
+    const merged = await update('items', byKey.get(k) ?? existingId ?? '', (cur) =>
+      cur.deletedAt ? undefined : { ...cur, sources: [...cur.sources, ...d.sources], people: union(cur.people, people), tags: union(cur.tags, tags) });
+    if (merged) continue;
     let sid: string | null = null;
     if (d.url) {
       const s = siteOf(d.url);

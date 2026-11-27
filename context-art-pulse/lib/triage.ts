@@ -1,6 +1,8 @@
-// Hộp thư (inbox) triage and person/tag merges. Pure: every function returns the rows the caller passes to write().
-import { personId, tagId } from './names';
+// Hộp thư (inbox) triage and person/tag merges. The pure helpers return rows; the *Stored actions read Dexie fresh and write them.
+import { db, update, write } from './local';
+import { personId, resolve, tagId } from './names';
 import { tagGroup } from './parse';
+import { live } from './selectors';
 import type { Item, Person, Tag } from './types';
 
 export type InboxGroup = { reason: string; items: Item[]; bySite: Map<string, Item[]> };
@@ -9,7 +11,7 @@ export type InboxGroup = { reason: string; items: Item[]; bySite: Map<string, It
 export function inboxGroups(items: Item[]): InboxGroup[] {
   const by = new Map<string, InboxGroup>();
   for (const i of items) {
-    if (!i.inbox || i.deletedAt || i.archived || i.secret) continue;
+    if (!i.inbox || !live(i)) continue;
     const g: InboxGroup = by.get(i.inbox) ?? { reason: i.inbox, items: [], bySite: new Map() };
     g.items.push(i);
     const k = i.siteId ?? '';
@@ -55,4 +57,40 @@ export function mergeEntities<R extends Person | Tag>(kind: 'person' | 'tag', wi
     winner: { ...winner, aliases },
     loser: { ...loser, mergedInto: winner.id, deletedAt: now.toISOString() },
   };
+}
+
+/** Live end of `id`'s merge chain, or null when `id` is merged into a dead row (recreating it would resurrect a loser). */
+async function liveOrFree<T extends Person | Tag>(get: (id: string) => Promise<T | undefined>, id: string): Promise<T | null | undefined> {
+  return (await resolve(get, id)) ?? ((await get(id))?.mergedInto ? null : undefined);
+}
+
+/** "👤 X là người" on the stored item; links the live end of X's merge chain. */
+export async function markPersonStored(itemId: string, name: string): Promise<void> {
+  const ex = await liveOrFree((x) => db.people.get(x), personId(name));
+  if (ex === null) return;
+  let person: Person | undefined;
+  const it = await update('items', itemId, (i) => { const r = markPerson(i, name, ex); person = r.person; return r.item; });
+  if (it && person !== ex) await write('people', person!);
+}
+
+/** Tag + Enter on the stored item; an existing (or merged-into) tag row is reused, never overwritten. */
+export async function addTagStored(itemId: string, name: string): Promise<void> {
+  const ex = await liveOrFree((x) => db.tags.get(x), tagId(name));
+  if (ex === null) return;
+  let tag: Tag | null = null;
+  const it = await update('items', itemId, (i) => { const r = addTag(i, name, ex); tag = r.tag; return r.item; });
+  if (it && tag) await write('tags', tag);
+}
+
+/** Merge suggestion b → a on stored rows. The winner resolves along its chain; a no-op when either side is dead. */
+export async function mergeStored(kind: 'person' | 'tag', winnerId: string, loserId: string): Promise<void> {
+  const t = kind === 'person' ? 'people' : 'tags';
+  const w = await resolve((x) => db[t].get(x), winnerId);
+  const l = await db[t].get(loserId);
+  if (!w || !l || l.mergedInto || l.deletedAt || w.id === l.id) return;
+  const affected = await db.items.where(t).equals(l.id).toArray(); // all rows, hidden NSFW/secret included
+  const r = mergeEntities(kind, w, l, affected);
+  for (const i of r.items) await write('items', i);
+  await write(t, r.winner as Person & Tag);
+  await write(t, r.loser as Person & Tag);
 }

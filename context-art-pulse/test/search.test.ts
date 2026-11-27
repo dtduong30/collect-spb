@@ -66,16 +66,21 @@ describe('search', () => {
     updateIndex(ix, item('z', { title: 'fresh' }));
     expect(search(ix, 'fresh', all).watch).toHaveLength(1);
   });
-  it('5,000 items: median of 20 queries < 10 ms', () => {
+  it('5,000 items: median of 20 queries < 50 ms (spec AC7), each with hits', () => {
     const words = ['alpha', 'bravo', 'cinder', 'dorsal', 'ember', 'fathom', 'gantry', 'harbor', 'ivory', 'jostle'];
     const items = Array.from({ length: 5000 }, (_, i) => item('i' + i, {
       title: `${words[i % 10]} ${words[(i * 7) % 10]} ${i}`, code: `ZZ-${1000 + i}`, note: words[(i * 3) % 10],
     }));
     const ix = buildIndex(items, ctx());
-    const qs = ['alpha', 'brav cin', 'ember 12', 'harbour', 'zz 1234', 'ivory jostle', 'gantry', 'fathom d', 'dorsal alpha', 'cinder'];
+    const qs = ['alpha', 'brav jos', 'ember 12', 'harbour', 'zz 1234', 'ivory gantry', 'gantry', 'fathom 5', 'dorsal harb', 'cinder']; // every query matches some item
     const times: number[] = [];
-    for (let i = 0; i < 20; i++) { const t = performance.now(); search(ix, qs[i % 10], all); times.push(performance.now() - t); }
+    for (let i = 0; i < 20; i++) {
+      const t = performance.now();
+      const r = search(ix, qs[i % 10], all);
+      times.push(performance.now() - t);
+      expect(r.watch.length, qs[i % 10]).toBeGreaterThan(0);
+    }
     times.sort((a, b) => a - b);
-    expect(times[10]).toBeLessThan(10);
+    expect(times[10]).toBeLessThan(50);
   });
 });

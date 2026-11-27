@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { suggestPairs } from '../lib/build';
-import { addTag, archive, inboxGroups, keep, markPerson, mergeEntities } from '../lib/triage';
+import { db } from '../lib/local';
+import { resolve } from '../lib/names';
+import { addTag, addTagStored, archive, inboxGroups, keep, markPerson, markPersonStored, mergeEntities, mergeStored } from '../lib/triage';
 import type { Item, Person, Tag } from '../lib/types';
 
 let n = 0;
@@ -108,5 +111,81 @@ describe('suggestPairs', () => {
     const s = suggestPairs('person', rows);
     expect(s.map((x) => [x.a, x.b])).toEqual([['a', 'b']]);
     expect(s[0].score).toBeGreaterThanOrEqual(0.72);
+  });
+});
+
+describe('resolve (merge chains)', () => {
+  const m = new Map([
+    person('p_a', 'A', { mergedInto: 'p_b', deletedAt: 'x' }), person('p_b', 'B', { mergedInto: 'p_c', deletedAt: 'x' }), person('p_c', 'C'),
+    person('p_d', 'D', { mergedInto: 'p_e', deletedAt: 'x' }), person('p_e', 'E', { deletedAt: 'x' }),
+    person('p_x', 'X', { mergedInto: 'p_y', deletedAt: 'x' }), person('p_y', 'Y', { mergedInto: 'p_x', deletedAt: 'x' }),
+  ].map((p) => [p.id, p]));
+  const get = (id: string) => m.get(id);
+  it('follows A→B→C to the live end; dead end, cycle or missing is undefined', async () => {
+    expect((await resolve(get, 'p_a'))?.id).toBe('p_c');
+    expect((await resolve(get, 'p_c'))?.id).toBe('p_c');
+    expect(await resolve(get, 'p_d')).toBeUndefined();
+    expect(await resolve(get, 'p_x')).toBeUndefined();
+    expect(await resolve(get, 'p_nope')).toBeUndefined();
+  });
+});
+
+describe('stored triage actions', () => {
+  beforeEach(async () => { await Promise.all([db.items, db.people, db.tags, db.outbox].map((t) => t.clear())); });
+  const chain = () => db.people.bulkPut([
+    person('p_annlee', 'Ann Lee', { mergedInto: 'p_annle', deletedAt: 'x' }),
+    person('p_annle', 'Ann Le', { mergedInto: 'p_anlee', deletedAt: 'x' }),
+    person('p_anlee', 'An Lee'),
+  ]);
+  const outboxIds = async () => (await db.outbox.toArray()).map((e) => e.id);
+
+  it('markPerson on a merged name links the live end and never recreates the loser', async () => {
+    await chain();
+    const it0 = item({ inbox: 'Có phải tên người?', tags: ['t_annlee'] });
+    await db.items.put(it0);
+    await markPersonStored(it0.id, 'ann lee');
+    expect((await db.items.get(it0.id))!.people).toEqual(['p_anlee']);
+    expect((await db.people.get('p_annlee'))!.mergedInto).toBe('p_annle');
+    expect(await outboxIds()).toEqual([it0.id]);
+  });
+
+  it('markPerson on a name merged into a deleted row writes nothing', async () => {
+    await db.people.bulkPut([person('p_annlee', 'Ann Lee', { mergedInto: 'p_anlee', deletedAt: 'x' }), person('p_anlee', 'An Lee', { deletedAt: 'x' })]);
+    const it0 = item({ inbox: 'Có phải tên người?' });
+    await db.items.put(it0);
+    await markPersonStored(it0.id, 'ann lee');
+    expect((await db.people.get('p_annlee'))!.mergedInto).toBe('p_anlee');
+    expect(await outboxIds()).toEqual([]);
+  });
+
+  it('addTag with stale ctx keeps the stored tag aliases', async () => {
+    await db.tags.put(tag('t_vuto', 'vú to', { aliases: ['vu-to'] }));
+    const it0 = item();
+    await db.items.put(it0);
+    await addTagStored(it0.id, 'Vú To');
+    expect((await db.tags.get('t_vuto'))!.aliases).toEqual(['vu-to']);
+    expect((await db.items.get(it0.id))!.tags).toEqual(['t_vuto']);
+    expect(await outboxIds()).toEqual([it0.id]);
+  });
+
+  it('merge resolves the winner along its chain', async () => {
+    await chain();
+    await db.people.put(person('p_zed', 'Zed'));
+    const it0 = item({ people: ['p_zed'] });
+    await db.items.put(it0);
+    await mergeStored('person', 'p_annlee', 'p_zed');
+    expect((await db.items.get(it0.id))!.people).toEqual(['p_anlee']);
+    expect((await db.people.get('p_zed'))!.mergedInto).toBe('p_anlee');
+  });
+
+  it('merge onto or with a dead row is a no-op', async () => {
+    await db.people.bulkPut([
+      person('p_w', 'W'), person('p_l', 'L', { mergedInto: 'p_w', deletedAt: 'x' }), person('p_d', 'D', { deletedAt: 'x' }), person('p_v', 'V'),
+    ]);
+    await db.items.put(item({ people: ['p_l', 'p_v'] }));
+    await mergeStored('person', 'p_w', 'p_l'); // loser already merged
+    await mergeStored('person', 'p_d', 'p_v'); // winner deleted
+    await mergeStored('person', 'p_v', 'p_d'); // loser deleted
+    expect(await outboxIds()).toEqual([]);
   });
 });

@@ -6,6 +6,18 @@ export const tagId = (name: string) => 't_' + key(name);
 export const siteId = (k: string) => 's_' + k;
 export const collectionId = (name: string) => 'c_' + key(name);
 
+type Mergeable = { id: string; mergedInto: string | null; deletedAt: string | null };
+/** Follows mergedInto (A→B→C) to the live end; undefined when the end is deleted, missing, or the chain loops/exceeds 10 hops.
+ *  `get` reads a Map (sync) or Dexie (async). */
+export async function resolve<T extends Mergeable>(get: (id: string) => T | undefined | Promise<T | undefined>, id: string): Promise<T | undefined> {
+  for (let hop = 0; hop < 10; hop++) {
+    const r = await get(id);
+    if (!r?.mergedInto) return r && !r.deletedAt ? r : undefined;
+    id = r.mergedInto;
+  }
+  return undefined;
+}
+
 const trigrams = (s: string) => { const x = '  ' + key(s) + ' '; const g = new Set<string>(); for (let i = 0; i < x.length - 2; i++) g.add(x.slice(i, i + 3)); return g; };
 /** Trigram Dice similarity on folded keys. */
 export function similar(a: string, b: string): number {

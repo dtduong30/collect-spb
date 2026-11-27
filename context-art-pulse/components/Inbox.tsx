@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { personId, suggestPairs, tagId, type Suggestion } from '@/lib/names';
-import { db, write } from '@/lib/local';
+import { suggestPairs, tagId, type Suggestion } from '@/lib/names';
+import { update } from '@/lib/local';
 import { visiblePeople } from '@/lib/mode';
-import { addTag, archive, inboxGroups, keep, markPerson, mergeEntities } from '@/lib/triage';
+import { addTagStored, archive, inboxGroups, keep, markPersonStored, mergeStored } from '@/lib/triage';
 import type { Item, Person, Tag } from '@/lib/types';
 import type { Ctx } from './App';
 import { ICON, KIND_NAME } from './ItemList';
@@ -14,9 +14,6 @@ const HELP: Record<string, string> = {
   'Không rõ là gì': 'Dòng chữ không có link, mã hay tên rõ ràng.',
   'Link chưa có mô tả': 'Chỉ có link, không tên, không tag.',
 };
-
-/** A merged row points at its winner; follow one hop so new links never land on a tombstone. */
-const live = <T extends Person | Tag>(m: Map<string, T>, id: string) => { const r = m.get(id); return r?.mergedInto ? m.get(r.mergedInto) : r; };
 
 type Props = { items: Item[]; vis: Item[]; people: Person[]; tags: Tag[]; ctx: Ctx };
 
@@ -48,22 +45,13 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   }, [items, vis, people, tags, nope]);
 
   const run = async (f: () => Promise<void>) => { try { await f(); setErr(''); } catch { setErr('Không lưu được, thử lại.'); } };
-  // Read the stored row first so a triage write never reverts a newer edit.
+  // update() changes the stored row so a triage write never reverts a newer edit.
   const apply = (ids: string[], fn: (i: Item) => Item) => run(async () => {
     setDone((d) => new Set([...d, ...ids]));
-    for (const id of ids) { const cur = await db.items.get(id); if (cur) await write('items', fn(cur)); }
+    for (const id of ids) await update('items', id, fn);
   });
 
-  const merge = (s: Suggestion) => run(async () => {
-    const t = s.kind === 'person' ? 'people' : 'tags';
-    const [w, l] = await Promise.all([db[t].get(s.a), db[t].get(s.b)]);
-    if (!w || !l) return;
-    const affected = await db.items.where(t).equals(l.id).toArray(); // all rows, hidden NSFW/secret included
-    const r = mergeEntities(s.kind, w, l, affected);
-    for (const i of r.items) await write('items', i);
-    await write(t, r.winner as Person & Tag);
-    await write(t, r.loser as Person & Tag);
-  });
+  const merge = (s: Suggestion) => run(() => mergeStored(s.kind, s.a, s.b));
 
   const g = reason ? groups.find((x) => x.reason === reason) : undefined;
   const queue = g ? g.items.filter((i) => !done.has(i.id)).sort((a, b) => skipped.indexOf(a.id) - skipped.indexOf(b.id)) : [];
@@ -114,13 +102,8 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
             <div className="chips" style={{ marginTop: 8 }}>
               {maybe.map((t) => (
                 <button key={t.id} type="button" className="btn pri" onClick={() => run(async () => {
-                  const ex = live(ctx.people, personId(t.name));
-                  const stored = await db.items.get(cur.id);
-                  if (!stored) return;
-                  const { item, person } = markPerson(stored, t.name, ex && !ex.deletedAt ? ex : undefined);
                   setDone((d) => new Set(d).add(cur.id));
-                  if (person !== ex) await write('people', person);
-                  await write('items', item);
+                  await markPersonStored(cur.id, t.name);
                 })}>👤 “{t.name}” là người</button>
               ))}
             </div>
@@ -129,15 +112,7 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
             onKeyDown={(e) => {
               const v = tagText.trim();
               if (e.key !== 'Enter' || !v || !tagId(v).slice(2)) return;
-              const ex = live(ctx.tags, tagId(v));
-              run(async () => {
-                const stored = await db.items.get(cur.id);
-                if (!stored) return;
-                const r = addTag(stored, v, ex && !ex.deletedAt ? ex : undefined);
-                if (r.tag) await write('tags', r.tag);
-                await write('items', r.item);
-                setTagText('');
-              });
+              run(async () => { await addTagStored(cur.id, v); setTagText(''); });
             }} />
           <div className="acts">
             <button type="button" className="btn pri" onClick={() => act('keep')}>Giữ <kbd>G</kbd></button>
