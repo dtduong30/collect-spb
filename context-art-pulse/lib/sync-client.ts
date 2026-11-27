@@ -18,6 +18,7 @@ async function run(fetcher: Fetcher) {
     nsOf.set(k, [...(nsOf.get(k) ?? []), e.n!]);
   }
   const all = [...latest.entries()];
+  const unsent = new Set(all.map(([k]) => k)); // rows in later batches: a pulled server copy must not overwrite them
   const queue: [string, Change][][] = [];
   for (let i = 0; i < all.length; i += PUSH_BATCH) queue.push(all.slice(i, i + PUSH_BATCH));
   // entries whose row is gone are never sent; clear them with the first request
@@ -36,10 +37,11 @@ async function run(fetcher: Fetcher) {
     if (res.status === 401) globalThis.location?.assign('/login');
     if (!res.ok) throw new Error(`sync failed: ${res.status}`); // earlier batches are already cleared; the rest stay for next sync
     const r = (await res.json()) as SyncResult;
+    for (const [k] of batch) unsent.delete(k); // pushed: the server copy in this response is now authoritative
     await db.transaction('rw', [db.items, db.people, db.tags, db.sites, db.collections, db.outbox, db.meta], async () => {
       // an entry that was not in the snapshot is an edit made during the sync: keep it and its local row
       const mine = new Set((await db.outbox.toArray()).filter((e) => !sentNs.has(e.n!)).map((e) => e.table + ':' + e.id));
-      for (const c of r.changes) if (!mine.has(c.table + ':' + c.row.id)) await (db as any)[c.table].put(c.row);
+      for (const c of r.changes) { const k = c.table + ':' + c.row.id; if (!mine.has(k) && !unsent.has(k)) await (db as any)[c.table].put(c.row); }
       await db.outbox.bulkDelete(clear);
       if (r.rejected.length) {
         const kept = ((await db.meta.get('rejected'))?.value as RejectedRow[]) ?? [];

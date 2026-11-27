@@ -147,4 +147,13 @@ describe('local store + sync client', () => {
     await expect(syncNow(async () => (++n === 2 ? reply({ error: 'x' }, 500) : ok()))).rejects.toThrow();
     expect(await pendingCount()).toBe(250);
   });
+
+  it('a pulled older server copy never overwrites a row still waiting in a later batch', async () => {
+    for (let i = 0; i < 450; i++) await write('items', item('b' + i, { title: 'edit' }));
+    let n = 0;
+    const server = item('b449', { title: 'old server copy', seq: 3 });
+    await expect(syncNow(async () => (++n === 1 ? ok({ changes: [{ table: 'items', row: server }] }) : reply({ error: 'x' }, 500)))).rejects.toThrow();
+    expect((await db.items.get('b449'))!.title).toBe('edit');
+    expect((await db.outbox.toArray()).some((e) => e.id === 'b449')).toBe(true);
+  });
 });
