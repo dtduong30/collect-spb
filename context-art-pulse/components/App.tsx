@@ -129,7 +129,7 @@ export default function App() {
         )}
       </div>
       <button type="button" className="addb fab" aria-label="Thêm" onClick={() => setAdding(true)}>+</button>
-      {adding && <QuickAdd items={items} sites={ctx.sites} adult={m.mode === 'adult'} onClose={() => setAdding(false)} onOpen={setSelId} />}
+      {adding && <QuickAdd items={items} sites={ctx.sites} collections={ctx.collections} adult={m.mode === 'adult'} onClose={() => setAdding(false)} onOpen={setSelId} />}
     </>
   );
 }

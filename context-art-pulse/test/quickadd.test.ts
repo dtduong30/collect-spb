@@ -1,7 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../lib/local';
-import { commit, cycleKind, destText, existingMap, hiddenPeople, preview, type QuickCtx } from '../lib/quickadd';
+import { commit, cycleKind, cycleThread, destText, existingMap, hiddenPeople, preview, suggestThreads, threadIndex, type QuickCtx } from '../lib/quickadd';
+import { visible } from '../lib/mode';
+import { parseLine } from '../lib/parse';
+import { live } from '../lib/selectors';
 import type { Item, Person, Site } from '../lib/types';
 
 const base = { updatedAt: '', deletedAt: null, seq: 0 };
@@ -156,6 +159,67 @@ describe('commit', () => {
   });
 });
 
+describe('threads', () => {
+  const yt = 'https://youtube.com/watch?v=abc';
+  const ytSites = new Map([['s_youtube', site('s_youtube', false)]]);
+  const draftOf = (t: string) => parseLine({ src: 'app', grp: 'Thêm nhanh', nsfw: false, tags: [], t, ts: '' });
+
+  it('site threads: the most-used thread comes first, the next second', () => {
+    const items = [
+      ...Array.from({ length: 5 }, (_, i) => item({ id: 'y' + i, url: 'https://youtube.com/watch?v=a' + i, siteId: 's_youtube', collectionId: 'T1' })),
+      ...Array.from({ length: 2 }, (_, i) => item({ id: 'y2' + i, url: 'https://youtube.com/watch?v=b' + i, siteId: 's_youtube', collectionId: 'T2' })),
+    ];
+    expect(suggestThreads(draftOf(yt), threadIndex(items), ytSites, null).slice(0, 2)).toEqual(['T1', 'T2']);
+  });
+
+  it("a person's most-used thread comes first", () => {
+    const items = [
+      item({ id: 'p1', siteId: 's_youtube', collectionId: 'T1', people: ['p_janeroe'] }),
+      item({ id: 'p2', siteId: 's_youtube', collectionId: 'T3', people: ['p_janeroe'] }),
+      item({ id: 'p3', siteId: 's_youtube', collectionId: 'T3', people: ['p_janeroe'] }),
+    ];
+    expect(suggestThreads(draftOf(yt + ' - Jane Roe'), threadIndex(items), ytSites, null)[0]).toBe('T3');
+  });
+
+  it('the last thread is appended only when distinct', () => {
+    const items = [item({ id: 'y1', siteId: 's_youtube', collectionId: 'T1' })];
+    const idx = threadIndex(items);
+    expect(suggestThreads(draftOf(yt), idx, ytSites, 'T1')).toEqual(['T1']);
+    expect(suggestThreads(draftOf(yt), idx, ytSites, 'T9')).toEqual(['T1', 'T9']);
+  });
+
+  it('no matches: no threads and a null collectionId', () => {
+    const [l] = preview('Midsommar', ctx({ threads: threadIndex([]) }));
+    expect([l.threads, l.collectionId]).toEqual([[], null]);
+  });
+
+  it('cycleThread: threads[i] → … → null → threads[0]; empty stays null', () => {
+    const l = { ...preview('Midsommar', ctx({ threads: threadIndex([]) }))[0], threads: ['A', 'B'], collectionId: 'A' };
+    expect(cycleThread(l).collectionId).toBe('B');
+    expect(cycleThread(cycleThread(l)).collectionId).toBeNull();
+    expect(cycleThread(cycleThread(cycleThread(l))).collectionId).toBe('A');
+    expect(cycleThread({ ...l, threads: [], collectionId: null }).collectionId).toBeNull();
+  });
+
+  it('commit writes the suggested collectionId on the new item', async () => {
+    const items = [item({ id: 'y1', url: 'https://youtube.com/watch?v=a1', siteId: 's_youtube', collectionId: 'T1' })];
+    const lines = preview(yt, ctx({ threads: threadIndex(items), sites: ytSites }));
+    expect(lines[0].collectionId).toBe('T1');
+    const [id] = await commit(lines);
+    expect((await db.items.get(id))!.collectionId).toBe('T1');
+  });
+
+  it('a thread only on NSFW items is not in the SFW index', () => {
+    const items = [
+      item({ id: 'n1', siteId: 's_tube', collectionId: 'T_nsfw', nsfw: true }),
+      item({ id: 's1', siteId: 's_tube', collectionId: 'T_sfw', nsfw: false }),
+    ];
+    const idx = threadIndex(items.filter((i) => visible(i) && live(i)));
+    expect(idx.bySite.get('s_tube')?.has('T_sfw')).toBe(true);
+    expect(idx.bySite.get('s_tube')?.has('T_nsfw')).toBe(false);
+  });
+});
+
 describe('destText (SFW hints)', () => {
   const nsfwSites = new Map([['s_clipzone', site('s_clipzone', true)]]);
   const line = (t: string, o: Partial<QuickCtx> = {}) => preview(t, ctx(o))[0];
@@ -165,10 +229,10 @@ describe('destText (SFW hints)', () => {
     expect(destText(line(t, { sites: nsfwSites, mode: 'adult' }), 'adult')).toBe('→ Xem · Sẽ xem');
     expect(destText(line('Midsommar'), 'sfw')).toBe('→ Xem · Sẽ xem');
   });
-  it('a hidden existing person shows Người (ẩn ở SFW), a new one Người mới', () => {
+  it('a hidden existing person shows Diễn viên (ẩn ở SFW), a new one Diễn viên mới', () => {
     const hidden = new Set(['p_janeroe']);
-    expect(destText(line('Jane Roe', { hiddenPeople: hidden, kinds: new Map([['Jane Roe', 'person']]) }), 'sfw')).toBe('→ Người (ẩn ở SFW)');
-    expect(destText(line('Mara Vale', { hiddenPeople: hidden, kinds: new Map([['Mara Vale', 'person']]) }), 'sfw')).toBe('→ Người mới');
+    expect(destText(line('Jane Roe', { hiddenPeople: hidden, kinds: new Map([['Jane Roe', 'person']]) }), 'sfw')).toBe('→ Diễn viên (ẩn ở SFW)');
+    expect(destText(line('Mara Vale', { hiddenPeople: hidden, kinds: new Map([['Mara Vale', 'person']]) }), 'sfw')).toBe('→ Diễn viên mới');
   });
   it('hiddenPeople: people only on items the SFW mode hides', () => {
     const items = [item({ id: 'a', people: ['p_x', 'p_y'], nsfw: true }), item({ id: 'b', people: ['p_y'] })];
