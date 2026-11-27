@@ -18,6 +18,20 @@ db.version(1).stores({
   outbox: '++n, table, id',
   meta: 'key',
 });
+db.version(2).stores({
+  items: 'id, type, kind, siteId, status, inbox, addedAt, *people, *tags',
+  people: 'id', tags: 'id', sites: 'id', collections: 'id, channel',
+  outbox: '++n, table, id',
+  meta: 'key',
+}).upgrade(async (tx) => {
+  const collections = tx.table('collections');
+  const sites = tx.table('sites');
+  for (const c of await collections.toArray()) if (!('channel' in c)) await collections.put({ ...c, channel: '' });
+  for (const s of await sites.toArray()) {
+    if (!('aliases' in s)) await sites.put({ ...s, aliases: [], mergedInto: null });
+    if (!('mergedInto' in s)) await sites.put({ ...s, mergedInto: null });
+  }
+});
 
 /** Stamps updatedAt, stores the row and queues it for sync in one transaction. */
 export async function write<K extends Table>(table: K, row: RowOf[K]): Promise<void> {

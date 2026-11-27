@@ -8,7 +8,7 @@ import { testDb } from './helpers';
 // made-up sites, links and ids; the real Discord API is never called
 const T0 = '2026-11-26T10:00:00.000Z';
 const CH = { '🔍sites': 'c-sites', '🔞sites-nsfw': 'c-sites18' };
-const site = (id: string, o: Partial<Site> = {}): Site => ({ id, name: 'Site ' + id, domains: [id + '.test'], folder: false, nsfw: false, updatedAt: T0, deletedAt: null, seq: 0, ...o });
+const site = (id: string, o: Partial<Site> = {}): Site => ({ id, name: 'Site ' + id, domains: [id + '.test'], folder: false, nsfw: false, aliases: [], mergedInto: null, updatedAt: T0, deletedAt: null, seq: 0, ...o });
 const item = (id: string, siteId: string, o: Partial<Item> = {}): Item => ({
   id, type: 'source', kind: 'video', title: 'Link ' + id, url: `https://${siteId}.test/${id}`, urlCanon: null, code: null, people: [], tags: [],
   siteId, collectionId: null, status: null, progress: null, note: null, nsfw: false, secret: false, inbox: '',

@@ -4,8 +4,8 @@ import { suggestPairs } from '../lib/build';
 import { db, updateMany } from '../lib/local';
 import { key } from '../lib/fold';
 import { resolve, similar } from '../lib/names';
-import { addTag, addTagStored, archive, inboxGroups, keep, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeStored } from '../lib/triage';
-import type { Item, Person, Tag } from '../lib/types';
+import { addTag, addTagStored, archive, inboxGroups, keep, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeSite, mergeSiteStored, mergeStored } from '../lib/triage';
+import type { Item, Person, Site, Tag } from '../lib/types';
 
 let n = 0;
 const item = (p: Partial<Item> = {}): Item => {
@@ -19,6 +19,7 @@ const item = (p: Partial<Item> = {}): Item => {
 };
 const person = (id: string, name: string, o: Partial<Person> = {}): Person => ({ id, name, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0, ...o });
 const tag = (id: string, name: string, o: Partial<Tag> = {}): Tag => ({ id, name, grp: 'khác', aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0, ...o });
+const site = (id: string, name: string, o: Partial<Site> = {}): Site => ({ id, name, domains: [id + '.test'], folder: false, nsfw: false, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0, ...o });
 
 describe('inboxGroups', () => {
   it('groups live inbox items by reason, count desc, with bySite; skips archived, deleted, secret and kept', () => {
@@ -103,6 +104,26 @@ describe('mergeEntities', () => {
     expect(r.items[0].tags).toEqual(['t_ab', 't_x']);
     expect(r.items[0].people).toEqual(['t_ac']);
     expect(r.winner.aliases).toEqual(['Ac']);
+  });
+});
+
+describe('mergeSite', () => {
+  it('rewrites siteId, unions domains (winner first), aliases the winner, tombstones the loser', () => {
+    const w = site('s_new', 'New', { domains: ['new.test', 'both.test'], aliases: ['new alias'] });
+    const l = site('s_old', 'Old', { domains: ['old.test', 'both.test'], aliases: ['old alias'] });
+    const items = [
+      item({ siteId: 's_old' }),
+      item({ siteId: 's_new' }),
+      item({ siteId: 's_other' }),
+      item({ siteId: 's_old', nsfw: true, secret: true }),
+    ];
+    const r = mergeSite(w, l, items);
+    expect(r.items.map((i) => i.id)).toEqual([items[0].id, items[3].id]);
+    expect(r.items.every((i) => i.siteId === 's_new')).toBe(true);
+    expect(r.winner.domains).toEqual(['new.test', 'both.test', 'old.test']);
+    expect(r.winner.aliases).toEqual(['new alias', 'Old', 'old alias']);
+    expect(r.loser).toMatchObject({ id: 's_old', mergedInto: 's_new', deletedAt: expect.any(String) });
+    expect(items[0].siteId).toBe('s_old'); // pure
   });
 });
 
@@ -200,6 +221,33 @@ describe('stored triage actions', () => {
     await mergeStored('person', 'p_w', 'p_l'); // loser already merged
     await mergeStored('person', 'p_d', 'p_v'); // winner deleted
     await mergeStored('person', 'p_v', 'p_d'); // loser deleted
+    expect(await outboxIds()).toEqual([]);
+  });
+});
+
+describe('mergeSiteStored', () => {
+  beforeEach(async () => { await Promise.all([db.items, db.sites, db.outbox].map((t) => t.clear())); });
+  const outboxIds = async () => (await db.outbox.toArray()).map((e) => e.id);
+  it('rewrites items on the loser, unions domains into the winner, tombstones the loser', async () => {
+    await db.sites.bulkPut([
+      site('s_new', 'New', { domains: ['new.test'], aliases: ['new alias'] }),
+      site('s_old', 'Old', { domains: ['old.test'] }),
+    ]);
+    await db.items.bulkPut([item({ id: 'i1', siteId: 's_old' }), item({ id: 'i2', siteId: 's_new' }), item({ id: 'i3', siteId: 's_other' })]);
+    await mergeSiteStored('s_new', 's_old');
+    expect((await db.items.get('i1'))!.siteId).toBe('s_new');
+    expect((await db.items.get('i2'))!.siteId).toBe('s_new');
+    expect((await db.items.get('i3'))!.siteId).toBe('s_other');
+    const s = await db.sites.get('s_new');
+    expect(s!.domains).toEqual(['new.test', 'old.test']);
+    expect(s!.aliases).toEqual(['new alias', 'Old']);
+    expect(await db.sites.get('s_old')).toMatchObject({ mergedInto: 's_new', deletedAt: expect.any(String) });
+  });
+  it('a dead side is a no-op', async () => {
+    await db.sites.bulkPut([site('s_w', 'W'), site('s_l', 'L', { mergedInto: 's_w', deletedAt: 'x' }), site('s_d', 'D', { deletedAt: 'x' })]);
+    await db.items.put(item({ siteId: 's_l' }));
+    await mergeSiteStored('s_w', 's_l'); // loser already merged
+    await mergeSiteStored('s_d', 's_d'); // winner deleted
     expect(await outboxIds()).toEqual([]);
   });
 });

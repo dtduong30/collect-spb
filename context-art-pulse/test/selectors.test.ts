@@ -14,7 +14,7 @@ const item = (p: Partial<Item> = {}): Item => {
     postToDiscord: false, sources: [], addedAt: new Date(1e12 + n * 1000).toISOString(), updatedAt: '', deletedAt: null, seq: 0, ...p,
   };
 };
-const site = (id: string, o: Partial<Site> = {}): Site => ({ id, name: id, domains: [id + '.test'], folder: false, nsfw: false, updatedAt: '', deletedAt: null, seq: 0, ...o });
+const site = (id: string, o: Partial<Site> = {}): Site => ({ id, name: id, domains: [id + '.test'], folder: false, nsfw: false, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0, ...o });
 const person = (id: string, name = id): Person => ({ id, name, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 });
 
 describe('personGroups', () => {

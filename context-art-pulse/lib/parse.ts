@@ -12,7 +12,7 @@ export type Source = { origin: string; group: string; raw: string; pos?: number 
 export type Draft = {
   kind: Kind; title: string; url: string; code: string; people: string[]; tags: string[];
   status: Status; progress: string; nsfw: boolean; secret: boolean; collection: string;
-  sources: Source[]; ts: string | null; titleFromSlug: boolean; flag?: boolean; maybe?: boolean; note?: string;
+  channel: string; sources: Source[]; ts: string | null; titleFromSlug: boolean; flag?: boolean; maybe?: boolean; note?: string;
 };
 
 const cleanName = (s: string) => (s || '').replace(/[^\p{L}\p{N}\s\-.:/!&']/gu, '').replace(/:$/, '').trim();
@@ -97,9 +97,10 @@ function slugTitle(url: string): string {
 /** One raw line → one draft item. */
 export function parseLine(r: RawLine): Draft {
   const t = (r.t || '').trim();
+  const channel = r.src === 'discord' ? (r.ch || '') : r.src.split('-')[0];
   const it: Draft = {
     kind: 'note', title: '', url: '', code: '', people: [], tags: [], status: '', progress: '', nsfw: true, secret: false,
-    collection: collectionOf(r), sources: [{ origin: r.src, group: r.grp, raw: r.t }], ts: r.ts || null, titleFromSlug: false,
+    collection: collectionOf(r), channel, sources: [{ origin: r.src, group: r.grp, raw: r.t }], ts: r.ts || null, titleFromSlug: false,
   };
   const notes = r.notes || [];
   if (r.nsfw === false && !/🔞/.test(r.grp)) it.nsfw = false;

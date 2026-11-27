@@ -77,6 +77,15 @@ describe('parseLine', () => {
   });
 });
 
+describe('channel from origin', () => {
+  it('discord takes the channel name; a notepad takes the source prefix', () => {
+    expect(p('https://ex1.test/v/1 a', { src: 'discord', ch: '📍note-nsfw' }).channel).toBe('📍note-nsfw');
+    expect(p('https://ex1.test/v/1 a', { src: 'hypernotepad-n_0261abcdef', grp: 'main' }).channel).toBe('hypernotepad');
+    expect(p('https://ex1.test/v/1 a', { src: 'protectedtext-purelewd', grp: 'some group' }).channel).toBe('protectedtext');
+    expect(p('https://ex1.test/v/1 a', { src: 'discord', ch: '' }).channel).toBe('');
+  });
+});
+
 describe('urls and sites', () => {
   it('canonUrl collapses mirrors, www, tracking params, trailing slash', () => {
     expect(canonUrl('https://www.clip93.vip/v/1/?utm_source=x')).toBe(canonUrl('https://clip93.cc/v/1'));

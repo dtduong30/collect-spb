@@ -51,7 +51,7 @@ export function tagFacets(items: Item[], tags: Tag[], group: string, limit = 5):
 // People, sources and the vault. Callers pass items already filtered by mode.visible (`vis`); `live` is R8 above.
 
 /** Synthetic site for a person's items with no site. */
-export const NO_SITE: Site = { id: '', name: 'Khác', domains: [], folder: false, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 };
+export const NO_SITE: Site = { id: '', name: 'Khác', domains: [], folder: false, nsfw: false, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 };
 
 /** People with at least one live item: count and top 2 tag ids by frequency. Most items first. */
 export function personSummary(items: Item[], people: Map<string, Person>): { person: Person; n: number; tags: string[] }[] {

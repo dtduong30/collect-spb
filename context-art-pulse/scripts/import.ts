@@ -23,6 +23,8 @@ export async function runImport({ raw, db, now = new Date() }: { raw: string; db
   // one transaction: a url_canon/code collision anywhere rolls back every table
   await db?.transaction(async (tx) => {
     await insertNewRows(tx, 'collections', r.collections);
+    for (const c of r.collections) if (c.channel)
+      await tx.query(`update collections set channel = $2, updated_at = now(), seq = nextval('change_seq') where id = $1 and channel = ''`, [c.id, c.channel]);
     await insertNewRows(tx, 'sites', r.sites);
     await insertNewRows(tx, 'people', r.people);
     await insertNewRows(tx, 'tags', r.tags);

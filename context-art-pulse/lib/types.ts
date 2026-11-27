@@ -15,8 +15,8 @@ export type Item = Row & {
 };
 export type Person = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null };
 export type Tag = Row & { id: string; name: string; grp: string; aliases: string[]; mergedInto: string | null };
-export type Site = Row & { id: string; name: string; domains: string[]; folder: boolean; nsfw: boolean };
-export type Collection = Row & { id: string; name: string };
+export type Site = Row & { id: string; name: string; domains: string[]; folder: boolean; nsfw: boolean; aliases: string[]; mergedInto: string | null };
+export type Collection = Row & { id: string; name: string; channel: string };
 export type RowOf = { items: Item; people: Person; tags: Tag; sites: Site; collections: Collection };
 
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
@@ -49,6 +49,6 @@ export const COLUMNS: Record<Table, readonly string[]> = {
     'post_to_discord', 'sources', 'added_at'],
   people: [...BASE, 'name', 'aliases', 'merged_into'],
   tags: [...BASE, 'name', 'grp', 'aliases', 'merged_into'],
-  sites: [...BASE, 'name', 'domains', 'folder', 'nsfw'],
-  collections: [...BASE, 'name'],
+  sites: [...BASE, 'name', 'domains', 'folder', 'nsfw', 'aliases', 'merged_into'],
+  collections: [...BASE, 'name', 'channel'],
 };

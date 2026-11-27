@@ -3,7 +3,7 @@ import { db, update, write } from './local';
 import { personId, resolve, tagId } from './names';
 import { tagGroup } from './parse';
 import { live } from './selectors';
-import type { Item, Person, Tag } from './types';
+import type { Item, Person, Site, Tag } from './types';
 
 export type InboxGroup = { reason: string; items: Item[]; bySite: Map<string, Item[]> };
 
@@ -64,8 +64,20 @@ export function mergeEntities<R extends Person | Tag>(kind: 'person' | 'tag', wi
   };
 }
 
+/** Spec §6.x site merge: rewrite loser→winner in items, alias the winner with loser name+aliases, union domains (winner first), tombstone the loser. */
+export function mergeSite(winner: Site, loser: Site, items: Item[], now = new Date()): { items: Item[]; winner: Site; loser: Site } {
+  const changed = items.filter((i) => i.siteId === loser.id).map((i) => ({ ...i, siteId: winner.id }));
+  const domains = [...new Set([...winner.domains, ...loser.domains])];
+  const aliases = [...new Set([...winner.aliases, loser.name, ...loser.aliases])].filter((a) => a !== winner.name);
+  return {
+    items: changed,
+    winner: { ...winner, domains, aliases },
+    loser: { ...loser, mergedInto: winner.id, deletedAt: now.toISOString() },
+  };
+}
+
 /** Live end of `id`'s merge chain, or null when `id` is merged into a dead row (recreating it would resurrect a loser). */
-async function liveOrFree<T extends Person | Tag>(get: (id: string) => Promise<T | undefined>, id: string): Promise<T | null | undefined> {
+async function liveOrFree<T extends Person | Tag | Site>(get: (id: string) => Promise<T | undefined>, id: string): Promise<T | null | undefined> {
   return (await resolve(get, id)) ?? ((await get(id))?.mergedInto ? null : undefined);
 }
 
@@ -98,4 +110,16 @@ export async function mergeStored(kind: 'person' | 'tag', winnerId: string, lose
   for (const i of r.items) await write('items', i);
   await write(t, r.winner as Person & Tag);
   await write(t, r.loser as Person & Tag);
+}
+
+/** Merge suggestion b → a on stored site rows. The winner resolves along its chain; a no-op when either side is dead. */
+export async function mergeSiteStored(winnerId: string, loserId: string): Promise<void> {
+  const w = await resolve<Site>((x) => db.sites.get(x), winnerId);
+  const l = await db.sites.get(loserId);
+  if (!w || !l || l.mergedInto || l.deletedAt || w.id === l.id) return;
+  const affected = await db.items.where('siteId').equals(loserId).toArray();
+  const r = mergeSite(w, l, affected);
+  for (const i of r.items) await write('items', i);
+  await write('sites', r.winner);
+  await write('sites', r.loser);
 }

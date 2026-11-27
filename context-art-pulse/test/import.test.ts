@@ -66,4 +66,15 @@ describe('import', () => {
     const c = await counts(db);
     expect(c).toEqual({ ...Object.fromEntries(TABLES.map((t) => [t, 0])), items: 1 });
   });
+  it('backfills collection channel; a non-empty channel is kept', async () => {
+    const db = await testDb();
+    await runImport({ raw: RAW, db, now: new Date('2026-11-26T00:00:00Z') });
+    const rows = await db.query(`select id, channel from collections order by id`);
+    expect(rows.every((r) => r.channel !== '')).toBe(true);
+    // set one to a custom value and re-import: kept
+    const id = rows[0].id;
+    await db.query(`update collections set channel = 'custom' where id = $1`, [id]);
+    await runImport({ raw: RAW, db, now: new Date('2026-11-27T00:00:00Z') });
+    expect((await db.query(`select channel from collections where id = $1`, [id]))[0].channel).toBe('custom');
+  });
 });

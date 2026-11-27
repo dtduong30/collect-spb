@@ -11,7 +11,7 @@ const item = (p: Partial<Item>): Item => ({
   nsfw: false, secret: false, inbox: '', archived: false, fetchedTitle: null, titleFetch: null, titleFetchAttempts: 0,
   postToDiscord: false, sources: [{ origin: 'x', group: 'g', raw: 'old' }], addedAt: '2026-01-01T00:00:00.000Z', ...base, ...p,
 });
-const site = (id: string, nsfw: boolean): Site => ({ id, name: id, domains: [], folder: false, nsfw, ...base });
+const site = (id: string, nsfw: boolean): Site => ({ id, name: id, domains: [], folder: false, nsfw, aliases: [], mergedInto: null, ...base });
 const ctx = (o: Partial<QuickCtx> = {}): QuickCtx => ({ mode: 'sfw', watchLater: true, adult18: false, existing: new Map(), sites: new Map(), ...o });
 
 beforeEach(async () => { await Promise.all([db.items, db.people, db.tags, db.sites, db.outbox].map((t) => t.clear())); });
@@ -133,6 +133,26 @@ describe('commit', () => {
     const sites = new Map((await db.sites.toArray()).map((x) => [x.id, x]));
     const [b] = await commit(preview('https://tubehost.com/watch/b2 - Mara Vale', ctx({ sites })));
     expect((await db.items.get(b))!.nsfw).toBe(false);
+  });
+  describe('merged site', () => {
+    it('preview resolves nsfwBySite through a merged site chain', () => {
+      const old = { ...site('s_clipzone', true), mergedInto: 's_clipzone2', deletedAt: 'x' };
+      const live = site('s_clipzone2', true);
+      const sites = new Map([['s_clipzone', old], ['s_clipzone2', live]]);
+      const [l] = preview('https://clipzone.net/watch/xyz - Mara Vale', ctx({ sites }));
+      expect(l.nsfwBySite).toBe(true);
+      expect(l.draft.nsfw).toBe(true);
+    });
+    it('commit resolves merged site to live end and never writes the loser', async () => {
+      await db.sites.bulkPut([
+        { id: 's_clipzone', name: 'Clipzone', domains: [], folder: false, nsfw: false, aliases: [], mergedInto: 's_clipzone2', ...base, deletedAt: 'x' },
+        { id: 's_clipzone2', name: 'Clipzone', domains: [], folder: false, nsfw: false, aliases: [], mergedInto: null, ...base },
+      ]);
+      const [id] = await commit(preview('https://clipzone.net/watch/abc - Mara Vale', ctx()));
+      expect((await db.items.get(id))!.siteId).toBe('s_clipzone2');
+      expect((await db.sites.get('s_clipzone'))!.mergedInto).toBe('s_clipzone2');
+      expect(await db.sites.get('s_clipzone2')).toMatchObject({ domains: ['clipzone.net'] });
+    });
   });
 });
 

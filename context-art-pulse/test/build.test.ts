@@ -66,6 +66,24 @@ describe('build', () => {
     expect(r.collections.map((c) => c.name).sort()).toEqual(['Lost tape', 'notepad-a']);
     expect(r.stats.inbox).toEqual({ 'Không rõ là gì': 1 });
   });
+  it('every collection carries the channel it came from', () => {
+    const r = build([
+      L('https://ex1.test/v/1 a', { src: 'discord', ch: '📍note-nsfw', grp: '📍note-nsfw' }),
+      L('https://ex1.test/v/2 b', { src: 'hypernotepad-n_0261abcdef', grp: 'main' }),
+    ], now);
+    const byName = new Map(r.collections.map((c) => [c.name, c.channel]));
+    expect(byName.get('note-nsfw')).toBe('📍note-nsfw');
+    expect(byName.get('hypernotepad 0261')).toBe('hypernotepad');
+    expect(r.collections.every((c) => c.channel !== '')).toBe(true);
+  });
+  it('same thread name in two channels is one collection, with the first seen channel', () => {
+    const r = build([
+      L('https://ex1.test/v/1 a', { src: 'discord', ch: 'chan-one', grp: 'Same Thread' }),
+      L('https://ex1.test/v/2 b', { src: 'discord', ch: 'chan-two', grp: 'Same Thread' }),
+    ], now);
+    expect(r.collections).toHaveLength(1);
+    expect(r.collections[0]).toMatchObject({ id: 'c_samethread', name: 'Same Thread', channel: 'chan-one' });
+  });
   it('toSql / fromSql round trip', () => {
     const it0 = build([L('https://ex1.test/v/1 a')], now).items[0];
     const row = toSql('items', it0);

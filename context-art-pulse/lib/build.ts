@@ -68,7 +68,7 @@ export function build(raw: RawLine[], now: Date): BuildResult {
     byKey.set(k, e); drafts.push(e);
   });
 
-  const people = new Map<string, Named>(), tags = new Map<string, Named>(), cols = new Map<string, string>();
+  const people = new Map<string, Named>(), tags = new Map<string, Named>(), cols = new Map<string, { name: string; channel: string }>();
   const sites = new Map<string, Site>();
   const items: Item[] = [];
   for (const { d, k, addedAt } of drafts) {
@@ -79,13 +79,14 @@ export function build(raw: RawLine[], now: Date): BuildResult {
     if (d.url) {
       const s = siteOf(d.url);
       sid = siteId(s.key);
-      const cur = sites.get(sid) || { id: sid, name: s.name, domains: [], folder: s.folder, nsfw: false, updatedAt, deletedAt: null, seq: 0 };
+      const cur = sites.get(sid) || { id: sid, name: s.name, domains: [] as string[], folder: s.folder, nsfw: false, aliases: [], mergedInto: null, updatedAt, deletedAt: null, seq: 0 };
       if (s.domain && !cur.domains.includes(s.domain)) cur.domains.push(s.domain);
       cur.nsfw ||= d.nsfw;
       sites.set(sid, cur);
     }
     const cid = key(d.collection) ? collectionId(d.collection) : null;
-    if (cid && !cols.has(cid)) cols.set(cid, d.collection);
+    // ponytail: same thread name in two channels → one collection, channel of the first seen line
+    if (cid && !cols.has(cid)) cols.set(cid, { name: d.collection, channel: d.channel });
     items.push({
       id: importId(k), type: d.kind === 'site' || d.kind === 'folder' ? 'source' : 'watch', kind: d.kind,
       title: d.title, url: d.url || null, urlCanon: d.url ? canonUrl(d.url) : null, code: d.code || null,
@@ -110,7 +111,7 @@ export function build(raw: RawLine[], now: Date): BuildResult {
     people: named(people, () => ({})),
     tags: named(tags, (n) => ({ grp: tagGroup(n.name) })),
     sites: [...sites.values()],
-    collections: [...cols].map(([id, name]) => ({ id, name, updatedAt, deletedAt: null, seq: 0 })),
+    collections: [...cols].map(([id, c]) => ({ id, name: c.name, channel: c.channel, updatedAt, deletedAt: null, seq: 0 })),
     suggestions,
     stats: { lines: raw.length, items: items.length, merged, inbox, people: people.size, tags: tags.size, sites: sites.size },
     links,

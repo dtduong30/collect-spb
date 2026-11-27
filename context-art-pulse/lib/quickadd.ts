@@ -23,6 +23,16 @@ export function hiddenPeople(items: Item[]): Set<string> {
   return all;
 }
 
+/** Follow a site's mergedInto chain (up to 10 hops) to the live end, or undefined when missing/deleted. */
+export function liveSite(id: string, sites: Map<string, Site>): Site | undefined {
+  for (let hop = 0; hop < 10; hop++) {
+    const s = sites.get(id);
+    if (!s?.mergedInto) return s && !s.deletedAt ? s : undefined;
+    id = s.mergedInto;
+  }
+  return undefined;
+}
+
 /** "→ target · status" line of the preview; SFW adds (ẩn ở SFW) when the saved row won't show there. */
 export function destText(l: PreviewLine, mode: 'sfw' | 'adult'): string {
   if (l.dest === 'Người mới') return '→ ' + (l.hiddenPerson ? 'Người (ẩn ở SFW)' : 'Người mới');
@@ -38,7 +48,7 @@ const isSource = (k: Kind) => k === 'site' || k === 'folder';
 
 /** nsfw, status and destination for a draft whose kind is settled. */
 function finish(d: Draft, ctx: QuickCtx): PreviewLine {
-  const site = d.url ? ctx.sites.get(siteId(siteOf(d.url).key)) : undefined;
+  const site = d.url ? liveSite(siteId(siteOf(d.url).key), ctx.sites) : undefined;
   const nsfwBySite = !!site?.nsfw && !site.deletedAt;
   d.nsfw = nsfwBySite || (ctx.mode === 'adult' && ctx.adult18);
   if (ctx.watchLater && !isSource(d.kind) && d.kind !== 'person') d.status ||= 'Sẽ xem';
@@ -110,11 +120,15 @@ export async function commit(lines: PreviewLine[]): Promise<string[]> {
     let sid: string | null = null;
     if (d.url) {
       const s = siteOf(d.url);
-      sid = siteId(s.key);
-      const site = await db.sites.get(sid);
-      // never nsfw from here: a sticky site flag would force every later add on it NSFW (set by the importer or a site edit only)
-      if (!site || site.deletedAt) await write('sites', { id: sid, name: s.name, domains: s.domain ? [s.domain] : [], folder: s.folder, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 });
-      else if (s.domain && !site.domains.includes(s.domain)) await write('sites', { ...site, domains: [...site.domains, s.domain] });
+      const key = siteId(s.key);
+      const end = await resolve((x) => db.sites.get(x), key);
+      if (end) {
+        sid = end.id;
+        if (s.domain && !end.domains.includes(s.domain)) await write('sites', { ...end, domains: [...end.domains, s.domain] });
+      } else if (!(await db.sites.get(key))) {
+        sid = key;
+        await write('sites', { id: key, name: s.name, domains: s.domain ? [s.domain] : [], folder: s.folder, nsfw: false, aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 });
+      }
     }
     const id = ulid();
     await write('items', {
