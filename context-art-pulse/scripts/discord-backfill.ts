@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { neonDb, type Db } from '../lib/db';
 import { discordFromEnv, route, type DiscordApi } from '../lib/discord';
-import { slowed, upsert, withDrainLock } from '../lib/discord-queue';
+import { enqueue, slowed, upsert, withDrainLock } from '../lib/discord-queue';
 import { fromSql, type Item } from '../lib/types';
 
 const SITES = ['🔍sites', '🔞sites-nsfw'];
@@ -25,16 +25,15 @@ export async function backfill(db: Db, api: DiscordApi | null, { apply, channels
       `select i.*, exists (select 1 from discord_posts d where d.item_id = i.id) as posted from items i join sites s on s.id = i.site_id
        where i.type = 'source' and s.deleted_at is null and i.deleted_at is null and not i.secret and not i.archived
        order by i.site_id, i.added_at, i.id`);
-    const groups = new Map<string, { siteId: string; channelId: string; links: number; todo: Item[]; unflagged: string[] }>();
+    const groups = new Map<string, { siteId: string; channelId: string; links: number; todo: Item[] }>();
     for (const row of rows) {
       const it = fromSql('items', row);
       const r = route(it, ctx);
       if (r?.kind !== 'sitePost') continue;
       const k = it.siteId + ' ' + r.channelId;
-      const g = groups.get(k) ?? groups.set(k, { siteId: it.siteId!, channelId: r.channelId, links: 0, todo: [], unflagged: [] }).get(k)!;
+      const g = groups.get(k) ?? groups.set(k, { siteId: it.siteId!, channelId: r.channelId, links: 0, todo: [] }).get(k)!;
       g.links++;
       if (!row.posted) g.todo.push(it);
-      else if (!it.postToDiscord) g.unflagged.push(it.id); // posted by a run cut off before its flag update
     }
     return { groups, planned: [...groups.values()].map((g) => ({ siteId: g.siteId, channel: nameOf.get(g.channelId)!, links: g.links })) };
   };
@@ -43,20 +42,25 @@ export async function backfill(db: Db, api: DiscordApi | null, { apply, channels
   const slow = slowed(api, sleep);
   const out = await withDrainLock(db, async () => {
     const { groups, planned } = await scan();
-    const hasPost = new Set((await db.query(`select site_id, channel_id from site_posts`)).map((p) => p.site_id + ' ' + p.channel_id));
+    const posts = async () => (await db.query(`select count(*)::int as n from site_posts`))[0].n as number;
+    const before = await posts();
     let n = 0;
-    for (const [k, g] of groups) {
-      if (g.todo.length && !hasPost.has(k)) n++; // the first upsert creates the site post
-      const flag = (ids: string[]) => db.query(`update items set post_to_discord = true, seq = nextval('change_seq') where id = any($1)`, [ids]); // updated_at kept (R12)
-      if (g.unflagged.length) await flag(g.unflagged);
-      for (const it of g.todo) {
+    for (const g of groups.values()) {
+      for (const old of g.todo) {
+        // flag before posting, and only if the item is still live: a device edit made during the run (minutes at 1 req/s)
+        // either lands before this (row skipped / re-read) or after it, where enqueue sees a live prev and queues the delete
+        const [row] = await db.query(`update items set post_to_discord = true, seq = nextval('change_seq')
+          where id = $1 and type = 'source' and not secret and not archived and deleted_at is null returning *`, [old.id]); // updated_at kept (R12)
+        if (!row) continue;
+        const it = fromSql('items', row), r = route(it, ctx);
+        // moved since the scan: now flagged, so the queue posts it wherever it routes
+        if (r?.kind !== 'sitePost' || r.channelId !== g.channelId || it.siteId !== g.siteId) { await enqueue(db, it); continue; }
         // the queue's own upsert: same message text, site post on first use, discord_posts row (managed) after each message
-        await upsert(db, slow, it, { kind: 'sitePost', channelId: g.channelId, tagNames: [] }, undefined, slow.forumTags);
-        await flag([it.id]);
+        await upsert(db, slow, it, r, undefined, slow.forumTags);
         n++;
       }
     }
-    return { planned, created: n };
+    return { planned, created: n + (await posts()) - before };
   });
   if (!out) throw new Error('a Discord queue drain is running (drain lock taken): try again in a minute');
   return out;

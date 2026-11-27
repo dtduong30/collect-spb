@@ -20,7 +20,7 @@ function columns(table: Table, row: Row): [string[], unknown[]] {
 }
 
 // written only by lib/title-fetch.ts (R11): a device row may insert them but never overwrite them
-const NO_DESC = 'Link chưa có mô tả';
+export const NO_DESC = 'Link chưa có mô tả';
 const SERVER_OWNED = ['fetched_title', 'title_fetch', 'title_fetch_attempts'];
 
 /** LWW upsert: written when incoming updated_at >= stored (tie keeps incoming). Returns 'inserted' | 'updated' | 'ignored'. */

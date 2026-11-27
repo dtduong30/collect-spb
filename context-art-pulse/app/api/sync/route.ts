@@ -5,6 +5,8 @@ import { fetchTitles } from '@/lib/title-fetch';
 import { discordFromEnv } from '@/lib/discord';
 import { drain } from '@/lib/discord-queue';
 
+export const maxDuration = 60; // Vercel Hobby max: title fetch + Discord jobs at 1 req/s outrun the default
+
 // Auth: middleware.ts (session cookie). Body { cursor, changes: [{ table, row }] } (spec §6.4).
 export async function POST(req: NextRequest) {
   const parsed = parseSyncBody(await req.json().catch(() => null));

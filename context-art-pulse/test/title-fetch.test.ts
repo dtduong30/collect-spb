@@ -29,7 +29,8 @@ afterEach(() => void vi.useRealTimers());
 describe('safeUrl', () => {
   it('refuses non-http(s) and private, loopback, link-local hosts', async () => {
     for (const u of ['ftp://pub.test/x', 'file:///etc/passwd', 'http://127.0.0.1/', 'http://10.0.0.5/', 'http://169.254.169.254/latest',
-      'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://[fd00::1]/', 'http://100.64.0.1/', 'http://0.0.0.0/', 'http://lan.test/', 'not a url'])
+      'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://[fd00::1]/', 'http://100.64.0.1/', 'http://0.0.0.0/', 'http://lan.test/', 'not a url',
+      'http://198.18.0.1/', 'http://224.0.0.1/', 'http://192.0.0.8/', 'http://[64:ff9b::7f00:1]/', 'http://[2002:7f00:1::]/', 'http://[::7f00:1]/'])
       expect(await safeUrl(u, resolve), u).toBe(false);
     expect(await safeUrl('https://pub.test/v/1', resolve)).toBe(true);
   });

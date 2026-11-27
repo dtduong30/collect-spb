@@ -94,13 +94,41 @@ describe('discord backfill', () => {
     const db = await setup();
     await db.query(`insert into site_posts (site_id, channel_id, thread_id) values ('s_a', 'c-sites', 'th-old')`);
     await db.query(`insert into discord_posts (item_id, channel_id, thread_id, message_id, managed) values ('a1', 'c-sites', 'th-old', 'm-old', true)`);
+    // a cut-off run flags an item before posting it: a2 flagged but never posted is posted on resume
+    await db.query(`update items set post_to_discord = true where id in ('a1', 'a2')`);
     const f = fake();
     expect((await backfill(lock(db), f.api, { apply: true, ...f.opts })).created).toBe(5);
     expect(f.calls.map((c) => c.slice(0, 2))).toEqual([
       ['sendMessage', 'th-old'], ['createForumPost', 'c-sites18'], ['sendMessage', 'th2'], ['createForumPost', 'c-sites18'], ['sendMessage', 'th4']]);
-    // a1 was posted by a run cut off before its flag update: it is flagged now, not re-posted
-    expect(await db.query(`select id, post_to_discord from items where id in ('a1', 'a2') order by id`))
-      .toEqual([{ id: 'a1', post_to_discord: true }, { id: 'a2', post_to_discord: true }]);
+  });
+
+  it('an item made secret after the scan, before its post, is not posted and gets no flag (F1)', async () => {
+    const db = await setup();
+    const f = fake();
+    const send = f.api.sendMessage;
+    let flipped = false;
+    f.api.sendMessage = async (...a) => {
+      // while a1 is being posted, a device marks a2 secret
+      if (!flipped) { flipped = true; await applyAndPull(db, { cursor: 0, changes: [{ table: 'items', row: item('a2', 's_a', { secret: true, updatedAt: '2026-11-26T11:00:00.000Z' }) }] }); }
+      return send(...a);
+    };
+    expect((await backfill(lock(db), f.api, { apply: true, ...f.opts })).created).toBe(6);
+    expect(f.calls.filter((c) => String(c[2]).includes('a2'))).toEqual([]);
+    expect(await db.query(`select item_id from discord_posts order by item_id`)).toEqual([{ item_id: 'a1' }, { item_id: 'a4' }, { item_id: 'b1' }]);
+    expect(await db.query(`select post_to_discord from items where id = 'a2'`)).toEqual([{ post_to_discord: false }]);
+    expect(await db.query(`select item_id from discord_queue`)).toEqual([]);
+  });
+
+  it('an item made secret right after its flag, while posting, gets a delete job (F1)', async () => {
+    const db = await setup();
+    const f = fake();
+    const send = f.api.sendMessage;
+    f.api.sendMessage = async (...a) => {
+      if (String(a[1]).includes('a1')) await applyAndPull(db, { cursor: 0, changes: [{ table: 'items', row: item('a1', 's_a', { secret: true, updatedAt: '2026-11-26T11:00:00.000Z' }) }] });
+      return send(...a);
+    };
+    await backfill(lock(db), f.api, { apply: true, ...f.opts });
+    expect(await db.query(`select item_id, op from discord_queue`)).toEqual([{ item_id: 'a1', op: 'delete' }]);
   });
 
   it('a later secret flip of a backfilled item queues a delete (R21)', async () => {

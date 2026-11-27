@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { db } from '@/lib/local';
-import { setPin } from '@/lib/mode';
+import { getSnapshot, setPin } from '@/lib/mode';
 
 /** Settings (spec §8): logout, change PIN, Discord error count, re-run title fetch, JSON backup. */
 export default function Settings() {
@@ -26,9 +26,10 @@ export default function Settings() {
   }
 
   async function backup() {
-    // the PIN hash and WebAuthn id stay on the device
+    // the PIN hash and WebAuthn id stay on the device; secret items only leave it while the vault is open
+    const vault = getSnapshot().vaultOpen;
     const out = Object.fromEntries(await Promise.all(db.tables.map(async (t) => [t.name,
-      (await t.toArray()).filter((r) => t.name !== 'meta' || !['pin', 'webauthnId'].includes(r.key))] as const)));
+      (await t.toArray()).filter((r) => t.name === 'meta' ? !['pin', 'webauthnId'].includes(r.key) : t.name !== 'items' || vault || !r.secret)] as const)));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
     a.download = `art-pulse-${new Date().toISOString().slice(0, 10)}.json`;
@@ -43,7 +44,7 @@ export default function Settings() {
       <h3 className="sec"><span>Dữ liệu</span></h3>
       <div className="acts">
         <button type="button" className="btn" onClick={titles}>Lấy lại tiêu đề</button>
-        <button type="button" className="btn" onClick={backup}>Xuất JSON</button>
+        <button type="button" className="btn" onClick={backup} title="Mục bí mật chỉ có khi két đang mở">Xuất JSON</button>
       </div>
       <h3 className="sec"><span>PIN 18+</span></h3>
       <form className="acts" onSubmit={changePin}>

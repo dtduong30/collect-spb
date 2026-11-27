@@ -2,18 +2,18 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import type { Db } from './db';
+import { NO_DESC } from './sync-server';
 
 type Resolve = (host: string, opts: { all: true }) => Promise<{ address: string }[]>;
 type Status = 'ok' | 'failed' | 'blocked';
 
-const NO_DESC = 'Link chưa có mô tả';
 const MAX_BYTES = 1024 * 1024, TIMEOUT_MS = 8000, MAX_HOPS = 3;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const blocked = new BlockList();
 for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.168.0.0', 16]] as const) blocked.addSubnet(net, bits, 'ipv4');
-for (const [net, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) blocked.addSubnet(net, bits, 'ipv6');
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]] as const) blocked.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [['::', 96], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10]] as const) blocked.addSubnet(net, bits, 'ipv6');
 // BlockList matches IPv4-mapped IPv6 (::ffff:7f00:1) against the IPv4 rules itself
 
 /** http(s) only, and every address the host resolves to (or the IP literal) must be public. */

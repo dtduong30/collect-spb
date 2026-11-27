@@ -3,6 +3,8 @@ import { neonDb, type Db } from '@/lib/db';
 import { MAX_ATTEMPTS } from '@/lib/discord-queue';
 import { fetchTitles, SWEEP } from '@/lib/title-fetch';
 
+export const maxDuration = 60; // the title sweep, as in the cron
+
 // Settings page (spec §8). Auth: middleware.ts (session cookie).
 async function withDb<T>(fn: (db: Db) => Promise<T>) {
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'DATABASE_URL is not set' }, { status: 500 });

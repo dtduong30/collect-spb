@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { route, type DiscordApi } from '../lib/discord';
+import { discordApi, route, type DiscordApi } from '../lib/discord';
 import { drain } from '../lib/discord-queue';
 import { applyAndPull, type Change } from '../lib/sync-server';
 import type { Item, Tag } from '../lib/types';
@@ -171,5 +171,15 @@ describe('discord queue', () => {
     await push(db, [item('a', { kind: 'video', nsfw: true, archived: true, updatedAt: at(2) })]);
     await f.run(db);
     expect(f.calls.at(-1)).toEqual(['archiveThread', 'th2']);
+  });
+});
+
+describe('discordApi', () => {
+  // fake fetch: every request answers 404, as for a thread or message deleted by hand
+  const api = discordApi('tok', (async () => new Response('{"message":"Unknown Message"}', { status: 404 })) as typeof fetch);
+  it('a DELETE answered 404 counts as done; other 404s still throw', async () => {
+    await expect(api.deleteMessage('th1', 'm1')).resolves.toBeUndefined();
+    await expect(api.deleteThread('th1')).resolves.toBeUndefined();
+    await expect(api.editMessage('th1', 'm1', 'x')).rejects.toThrow(/404/);
   });
 });
