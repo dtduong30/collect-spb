@@ -39,12 +39,16 @@ function fake(fail = false) {
     sendMessage: async (...a) => { calls.push(['sendMessage', ...a]); if (fail) throw new Error('boom'); return 'm' + ++n; },
     editThread: rec('editThread', undefined), editMessage: rec('editMessage', undefined),
     deleteMessage: rec('deleteMessage', undefined), archiveThread: rec('archiveThread', undefined),
+    deleteThread: rec('deleteThread', undefined),
     forumTags: async (channelId) => (tagFetches++, channelId) === 'c-viet' ? [{ id: 'f-se', name: 'Sẽ xem' }, { id: 'f-da', name: 'Đã xem' }, { id: 'f-drama', name: 'Drama' }] : [],
   };
   let sleeps = 0;
-  const run = (db: Db, k = 10) => drain(db, k, api, CH, async () => void sleeps++);
+  const run = (db: Db, k = 10, ok = true) => drain(lock(db, ok), k, api, CH, async () => void sleeps++);
   return { api, calls, run, names: () => calls.map((c) => c[0]), requests: () => calls.length + tagFetches, sleeps: () => sleeps };
 }
+// PGlite is one connection: a query on db inside its own transaction deadlocks, so the drain lock runs here as a plain
+// statement (the real advisory lock SQL, auto-released) or, for ok=false, as a lock held by another drain
+const lock = (db: Db, ok: boolean): Db => ({ ...db, transaction: (fn) => fn({ query: ok ? db.query : async () => [{ ok: false }] as any }) });
 const queue = (db: Db) => db.query(`select item_id, op, attempts, last_error from discord_queue order by id`);
 
 describe('route', () => {
@@ -100,7 +104,11 @@ describe('discord queue', () => {
     await push(db, [item('a', { secret: true, updatedAt: at(1) })]);
     expect(await queue(db)).toEqual([{ item_id: 'a', op: 'delete', attempts: 0, last_error: null }]);
     await f.run(db);
-    expect(f.calls.at(-1)).toEqual(['archiveThread', 'th1']);
+    expect(f.calls.at(-1)).toEqual(['deleteThread', 'th1']);
+    expect(await db.query(`select * from discord_posts`)).toEqual([]);
+    await push(db, [item('a', { updatedAt: at(2) })]); // flipped back: a fresh post, never the old thread
+    await f.run(db);
+    expect(f.calls.at(-1)).toEqual(['createForumPost', 'c-bb', expect.anything()]);
   });
 
   it('an nsfw video for a person with a thread becomes a message in that thread', async () => {
@@ -123,6 +131,15 @@ describe('discord queue', () => {
     await push(db, [item('imp', { status: 'Đã xem', title: 'Renamed again', updatedAt: at(2) })]);
     await f.run(db);
     expect(f.calls).toHaveLength(1); // title edits never touch an unmanaged post
+  });
+
+  it('a drain that finds the lock taken does nothing and leaves the jobs queued', async () => {
+    const db = await setup();
+    const f = fake();
+    await push(db, [item('a')]);
+    expect(await f.run(db, 10, false)).toEqual({ done: 0, failed: 0 });
+    expect(f.calls).toEqual([]);
+    expect(await queue(db)).toHaveLength(1);
   });
 
   it('a 5th failure keeps the row with last_error and stops retrying', async () => {
@@ -149,7 +166,7 @@ describe('discord queue', () => {
     await f.run(db);
     await push(db, [item('a', { kind: 'video', nsfw: true, updatedAt: at(1) })]);
     await f.run(db);
-    expect(f.names()).toEqual(['createForumPost', 'archiveThread', 'createForumPost']);
+    expect(f.names()).toEqual(['createForumPost', 'deleteThread', 'createForumPost']);
     expect(f.calls[2][1]).toBe('c-porn');
     await push(db, [item('a', { kind: 'video', nsfw: true, archived: true, updatedAt: at(2) })]);
     await f.run(db);

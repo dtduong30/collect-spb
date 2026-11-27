@@ -33,6 +33,7 @@ export type DiscordApi = {
   createForumPost(channelId: string, p: { name: string; content: string; tags: string[] }): Promise<string>; // → thread id
   editThread(threadId: string, p: { name: string; tags: string[]; archived: boolean }): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
+  deleteThread(threadId: string): Promise<void>;
   sendMessage(channelId: string, content: string): Promise<string>; // → message id
   editMessage(channelId: string, messageId: string, content: string): Promise<void>;
   deleteMessage(channelId: string, messageId: string): Promise<void>;
@@ -52,6 +53,7 @@ export function discordApi(token: string, f: typeof fetch = fetch): DiscordApi {
     createForumPost: async (c, p) => (await call('POST', `/channels/${c}/threads`, { name: p.name, applied_tags: p.tags, message: { content: p.content, allowed_mentions: none } })).id,
     editThread: async (t, p) => void (await call('PATCH', `/channels/${t}`, { name: p.name, applied_tags: p.tags, archived: p.archived })),
     archiveThread: async (t) => void (await call('PATCH', `/channels/${t}`, { archived: true })),
+    deleteThread: async (t) => void (await call('DELETE', `/channels/${t}`)),
     sendMessage: async (c, content) => (await call('POST', `/channels/${c}/messages`, { content, allowed_mentions: none })).id,
     editMessage: async (c, m, content) => void (await call('PATCH', `/channels/${c}/messages/${m}`, { content, allowed_mentions: none })),
     deleteMessage: async (c, m) => void (await call('DELETE', `/channels/${c}/messages/${m}`)),

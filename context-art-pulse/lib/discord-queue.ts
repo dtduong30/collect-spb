@@ -30,9 +30,21 @@ export async function enqueue(q: Q, it: Item, prev?: Item) {
 const sleep1 = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const hash = (x: unknown) => createHash('sha1').update(JSON.stringify(x)).digest('hex');
 
+const DRAIN_LOCK = 816_016; // arbitrary advisory lock key, used only here
+
 /** Runs up to n jobs, 1 request per second. A job failing its 5th time stays in the queue with last_error. */
-// ponytail: no row lock, so a cron drain and a sync drain at the same second could double-post one job (single user, rare).
-export async function drain(db: Q, n: number, api: DiscordApi, channels: Record<string, string>, sleep = sleep1) {
+// ponytail: one global lock so two drains never post the same job twice; a drain that finds it taken does nothing and its
+// jobs wait for the next sync or the cron. Ceiling: one drain at a time; per-job row locks if the queue ever needs parallel drains.
+export async function drain(db: Db, n: number, api: DiscordApi, channels: Record<string, string>, sleep = sleep1) {
+  // the lock lives as long as this transaction; the work goes through db so every save commits as it happens
+  const out = await db.transaction(async (tx) => {
+    const [{ ok }] = await tx.query<{ ok: boolean }>(`select pg_try_advisory_xact_lock(${DRAIN_LOCK}) as ok`);
+    return ok ? drainLocked(db, n, api, channels, sleep) : null;
+  });
+  return out ?? { done: 0, failed: 0 };
+}
+
+async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<string, string>, sleep: typeof sleep1) {
   const jobs = await db.query<{ id: string; item_id: string; op: string; v: string }>(
     `select id, item_id, op, created_at::text as v from discord_queue where attempts < ${MAX_ATTEMPTS} order by id limit $1`, [n]);
   let done = 0, failed = 0;
@@ -53,7 +65,8 @@ export async function drain(db: Q, n: number, api: DiscordApi, channels: Record<
       const [post] = await db.query<Post>(`select * from discord_posts where item_id = $1`, [j.item_id]);
       const r = j.op === 'upsert' && it && live(it) ? route(it, ctx) : null;
       if (r) await upsert(db, slow, it, r, post, forumTags);
-      else if (post) await remove(db, slow, post);
+      // gone or archived: archive the thread; still there but secret, toggled off or unroutable: delete it (R18)
+      else if (post) await remove(db, slow, post, !it || !!it.deletedAt || it.archived);
       // a write during this job re-armed it (new created_at): keep it for the next drain
       await db.query(`delete from discord_queue where id = $1 and created_at::text = $2`, [j.id, j.v]);
       done++;
@@ -65,16 +78,18 @@ export async function drain(db: Q, n: number, api: DiscordApi, channels: Record<
   return { done, failed };
 }
 
-/** Item gone, archived, secret or toggled off: archive our thread or delete our message. The author's own posts are never touched. */
-async function remove(db: Q, api: DiscordApi, post: Post) {
+/**
+ * Takes our post down: a message is always deleted; a thread is archived when archive is set (item deleted or archived),
+ * else deleted (moved, secret or toggled off), so its title is not left readable. The author's own posts are never touched.
+ */
+async function remove(db: Q, api: DiscordApi, post: Post, archive: boolean) {
   if (!post.managed) return; // its row stays, so a toggle-on never makes a second post
-  if (post.message_id) {
-    await api.deleteMessage(post.thread_id, post.message_id);
-    await db.query(`delete from discord_posts where item_id = $1`, [post.item_id]);
-  } else {
+  if (!post.message_id && archive) {
     await api.archiveThread(post.thread_id);
-    await db.query(`update discord_posts set posted_hash = null where item_id = $1`, [post.item_id]); // a restore re-opens it
+    return void (await db.query(`update discord_posts set posted_hash = null where item_id = $1`, [post.item_id])); // a restore re-opens it
   }
+  await (post.message_id ? api.deleteMessage(post.thread_id, post.message_id) : api.deleteThread(post.thread_id));
+  await db.query(`delete from discord_posts where item_id = $1`, [post.item_id]);
 }
 
 async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: Post | undefined, forumTags: DiscordApi['forumTags']) {
@@ -103,7 +118,7 @@ async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: Post | u
   let h = hash([r.channelId, thread, name, content, tags]);
 
   const moved = post && (post.channel_id !== r.channelId || (r.kind === 'forumPost' ? !!post.message_id : post.thread_id !== thread));
-  if (post && moved) { await remove(db, api, post); post = undefined; }
+  if (post && moved) { await remove(db, api, post, false); post = undefined; }
   if (post?.posted_hash === h) return;
   if (post && r.kind === 'forumPost') {
     await api.editThread(post.thread_id, { name, tags, archived: false });
