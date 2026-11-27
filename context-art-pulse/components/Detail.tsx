@@ -56,7 +56,7 @@ export default function Detail({ item: it, ctx, onClose, onPerson, onSite }: Pro
       <dl>
         {it.url && <><dt>Link</dt><dd style={{ paddingTop: 10 }}><a href={it.url} target="_blank" rel="noreferrer noopener">{it.url}</a></dd></>}
         {it.code && <><dt>Mã</dt><dd style={{ paddingTop: 10 }}>{it.code}</dd></>}
-        {it.people.length > 0 && <><dt>Người</dt><dd className="chips">{it.people.map((id) => chip(ctx.people.get(id)?.name ?? id, onPerson, id))}</dd></>}
+        {it.people.length > 0 && <><dt>Diễn viên</dt><dd className="chips">{it.people.map((id) => chip(ctx.people.get(id)?.name ?? id, onPerson, id))}</dd></>}
         {it.tags.length > 0 && <><dt>Tag</dt><dd className="chips">{it.tags.map((id) => <span key={id} className="chip">{ctx.tags.get(id)?.name ?? id}</span>)}</dd></>}
         {it.type === 'watch' && (
           <><dt>Trạng thái</dt><dd className="chips">

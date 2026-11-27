@@ -122,3 +122,8 @@ kbd{font:11px ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid
   .fab{display:block;position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:35;width:58px;height:58px;border-radius:50%;font-size:30px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 }
 .set .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.set .acts .inp{flex:1;width:auto;min-width:120px}
+
+/* thread page bulk bar: sticks above the mobile tab bar */
+.bulk{position:sticky;bottom:0;z-index:25;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--s1);border-top:1px solid var(--line);padding:10px 0 14px}
+.bulk .inp{flex:1;width:auto;min-width:130px}
+@media (max-width:899px){.bulk{bottom:calc(57px + env(safe-area-inset-bottom))}}

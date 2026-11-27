@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { lock, visible } from '../lib/mode';
-import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems } from '../lib/selectors';
-import type { Item, Person, Site } from '../lib/types';
+import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems, channelSummary, threadItems, archivedItems } from '../lib/selectors';
+import type { Item, Person, Site, Collection } from '../lib/types';
 
 let n = 0;
 const item = (p: Partial<Item> = {}): Item => {
@@ -128,5 +128,43 @@ describe('siteItems and vaultItems', () => {
   it('vault holds only secret, non-deleted items, newest first', () => {
     const items = [item({ id: 'a', secret: true }), item({ id: 'b' }), item({ id: 'c', secret: true }), item({ id: 'd', secret: true, deletedAt: 'x' })];
     expect(vaultItems(items).map((i) => i.id)).toEqual(['c', 'a']);
+  });
+});
+
+describe('threadItems and archivedItems', () => {
+  it('threadItems returns live items of one collection, newest first, dropping others', () => {
+    const items = [
+      item({ id: 'a', type: 'source', collectionId: 't1' }),
+      item({ id: 'b', collectionId: 't1' }),
+      item({ id: 'c', collectionId: 't2' }),
+      item({ id: 'd', collectionId: 't1', archived: true }),
+      item({ id: 'e', collectionId: 't1', secret: true }),
+      item({ id: 'f', collectionId: 't1', deletedAt: 'x' }),
+    ];
+    expect(threadItems(items, 't1').map((i) => i.id)).toEqual(['b', 'a']);
+  });
+
+  it('archivedItems keeps archived, non-secret, non-deleted items, newest first', () => {
+    const items = [item({ id: 'a', archived: true }), item({ id: 'b', archived: true, secret: true }), item({ id: 'c', archived: true, deletedAt: 'x' }), item({ id: 'd', archived: false })];
+    expect(archivedItems(items).map((i) => i.id)).toEqual(['a']);
+  });
+});
+
+describe('channelSummary', () => {
+  const col = (id: string, name: string, channel: string) => ({ id, name, channel } as Collection);
+  it('groups threads under discord channels, counts items, sorts by total desc', () => {
+    const cols = new Map([
+      col('t1', 'Thread A', 'gaming'), col('t2', 'Thread B', 'gaming'), col('t3', 'Solo', 'movies'),
+    ].map((c) => [c.id, c]));
+    const items = [
+      item({ id: 'a', type: 'source', collectionId: 't1' }), item({ id: 'b', collectionId: 't1' }),
+      item({ id: 'c', collectionId: 't2', nsfw: true }), item({ id: 'd', collectionId: 't3' }),
+      item({ id: 'e', collectionId: 't1', secret: true }), item({ id: 'f', collectionId: null }),
+    ];
+    const r = channelSummary(items, cols);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ channel: 'gaming', total: 3 });
+    expect(r[0].threads).toEqual([{ colId: 't1', name: 'Thread A', n: 2 }, { colId: 't2', name: 'Thread B', n: 1 }]);
+    expect(r[1]).toMatchObject({ channel: 'movies', total: 1 });
   });
 });

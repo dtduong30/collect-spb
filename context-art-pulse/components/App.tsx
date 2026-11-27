@@ -33,6 +33,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('xem');
   const [personId, setPersonId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
+  const [channel, setChannel] = useState<string | null>(null);
+  const [thread, setThread] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -79,12 +81,14 @@ export default function App() {
   useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
 
   // Leaving a space (or opening a person/site page) also leaves the vault and any sub-page.
-  const go = (t: Tab, person: string | null = null, site: string | null = null) => {
-    setTab(t); setQ(''); setPersonId(person); setSiteId(site); mode.closeVault();
+  const go = (t: Tab, person: string | null = null, site: string | null = null, channel: string | null = null, thread: string | null = null) => {
+    setTab(t); setQ(''); setPersonId(person); setSiteId(site); setChannel(channel ?? null); setThread(thread ?? null); mode.closeVault();
     if (innerWidth < 900) setSelId(null);
   };
   const openPerson = (id: string) => go('nguoi', id);
   const openSite = (id: string) => go('nguon', null, id);
+  const openChannel = (id: string) => go('nguon', null, null, id);
+  const openThread = (id: string) => go('nguon', null, null, null, id);
   const list = { ctx, selId, onSelect: setSelId };
 
   return (
@@ -100,7 +104,7 @@ export default function App() {
             <div className="fade">
               {results.people.length > 0 && (
                 <>
-                  <h3 className="sec"><span>Người · {results.people.length}</span></h3>
+                  <h3 className="sec"><span>Diễn viên · {results.people.length}</span></h3>
                   <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => openPerson(p.id)}>{p.name}</button>)}</div>
                 </>
               )}
@@ -115,7 +119,7 @@ export default function App() {
           ) : tab === 'nguoi' ? (
             <Nguoi items={vis} personId={pPage} onPerson={openPerson} adult={m.mode === 'adult'} {...list} />
           ) : tab === 'nguon' ? (
-            <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
+            <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} channel={channel} onChannel={openChannel} thread={thread} onThread={openThread} />
           ) : tab === 'caidat' ? (
             <Settings />
           ) : (

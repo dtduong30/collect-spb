@@ -27,8 +27,25 @@ export const archive = (it: Item): Item => ({ ...it, inbox: '', archived: true }
 
 type Prev = Pick<Item, 'inbox' | 'archived' | 'status'>;
 /** Undo for bulk triage: snapshot the fields keep/archive touch, then restore exactly those per row. */
-export const snapshotTriage = (items: Item[]): Map<string, Prev> => new Map(items.map((i) => [i.id, { inbox: i.inbox, archived: i.archived, status: i.status }]));
-export const restoreTriage = (snap: Map<string, Prev>) => (it: Item): Item => ({ ...it, ...snap.get(it.id) });
+export const snapshotTriage = (items: Item[]): Map<string, Prev> => snapshotFields(items, ['inbox', 'archived', 'status']) as Map<string, Prev>;
+export const restoreTriage = (snap: Map<string, Prev>) => restoreFields(snap as unknown as Map<string, Snapshot>);
+
+/** Bulk-field snapshot / restore. `keys` may be any of inbox, archived, status, tags, people, collectionId. */
+export type SnapshotKeys = ('inbox' | 'archived' | 'status' | 'tags' | 'people' | 'collectionId')[];
+export type Snapshot = Partial<Pick<Item, 'inbox' | 'archived' | 'status' | 'tags' | 'people' | 'collectionId'>>;
+
+export function snapshotFields(items: Item[], keys: SnapshotKeys): Map<string, Snapshot> {
+  const m = new Map<string, Snapshot>();
+  for (const i of items) {
+    const s: Snapshot = {};
+    for (const k of keys) (s as Record<string, unknown>)[k] = i[k];
+    m.set(i.id, s);
+  }
+  return m;
+}
+
+/** Restore exactly the captured fields per row. Rows not in the snap pass through unchanged. */
+export const restoreFields = (snap: Map<string, Snapshot>) => (it: Item): Item => ({ ...it, ...snap.get(it.id) });
 
 const titleCase = (s: string) => s.trim().replace(/\s+/g, ' ').replace(/(^|\s)(\S)/g, (_, a: string, c: string) => a + c.toUpperCase());
 
@@ -77,7 +94,7 @@ export function mergeSite(winner: Site, loser: Site, items: Item[], now = new Da
 }
 
 /** Live end of `id`'s merge chain, or null when `id` is merged into a dead row (recreating it would resurrect a loser). */
-async function liveOrFree<T extends Person | Tag | Site>(get: (id: string) => Promise<T | undefined>, id: string): Promise<T | null | undefined> {
+export async function liveOrFree<T extends Person | Tag | Site>(get: (id: string) => T | undefined | Promise<T | undefined>, id: string): Promise<T | null | undefined> {
   return (await resolve(get, id)) ?? ((await get(id))?.mergedInto ? null : undefined);
 }
 

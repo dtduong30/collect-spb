@@ -1,6 +1,6 @@
-// Pure list selectors for the Xem, Người, Nguồn and vault views. Callers pass items already filtered by mode.visible.
+// Pure list selectors for the Xem, Diễn viên, Nguồn and vault views. Callers pass items already filtered by mode.visible.
 import { fold } from './fold';
-import type { Item, Person, Site, Tag } from './types';
+import type { Item, Person, Site, Tag, Collection } from './types';
 
 /** Display title: the fetched title when the server found one. */
 export const titleOf = (it: Item) => it.fetchedTitle || it.title;
@@ -116,4 +116,35 @@ export function sourceSummary(items: Item[], sites: Site[], top = 12): { folders
   const sorted = [...acc.values()].sort((a, b) => b.n - a.n || fold(a.site.name).localeCompare(fold(b.site.name)));
   const rest = sorted.filter((r) => !r.site.folder);
   return { folders: sorted.filter((r) => r.site.folder), sites: rest.slice(0, top), total: rest.length };
+}
+
+/** Discord channel → thread → item counts. Callers pass mode-visible items and a Map of all Collections.
+ *  One row per channel that has ≥ 1 live item in a thread; channels and threads by item count desc, then folded name. Threads inside a channel keep their item count. */
+export function channelSummary(items: Item[], cols: Map<string, Collection>): { channel: string; threads: { colId: string; name: string; n: number }[]; total: number }[] {
+  const acc = new Map<string, Map<string, number>>();
+  for (const i of items.filter(live)) {
+    const col = i.collectionId ? cols.get(i.collectionId) : undefined;
+    if (!col?.channel) continue;
+    const ch = col.channel;
+    const threads = acc.get(ch) ?? new Map<string, number>();
+    threads.set(i.collectionId!, (threads.get(i.collectionId!) ?? 0) + 1);
+    acc.set(ch, threads);
+  }
+  const rows: { channel: string; threads: { colId: string; name: string; n: number }[]; total: number }[] = [];
+  for (const [channel, threadsMap] of acc) {
+    const threads = [...threadsMap.entries()].map(([colId, n]) => ({ colId, name: cols.get(colId)?.name ?? colId, n }))
+      .sort((a, b) => b.n - a.n || fold(a.name).localeCompare(fold(b.name)));
+    rows.push({ channel, threads, total: threads.reduce((x, t) => x + t.n, 0) });
+  }
+  return rows.sort((a, b) => b.total - a.total || fold(a.channel).localeCompare(fold(b.channel)));
+}
+
+/** Items in one thread (collection), newest first. */
+export function threadItems(items: Item[], colId: string): Item[] {
+  return sortItems(items.filter((i) => live(i) && i.collectionId === colId), 'new');
+}
+
+/** Archived items: not secret, not deleted, archived=true. Newest first. */
+export function archivedItems(items: Item[]): Item[] {
+  return sortItems(items.filter((i) => !i.secret && !i.deletedAt && i.archived), 'new');
 }

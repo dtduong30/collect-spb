@@ -166,7 +166,7 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
           {sugs.map((s) => (
             <div key={s.kind + s.a + s.b} className="ibox">
               <div className="hd">
-                <span>{s.kind === 'person' ? 'Người' : 'Tag'}: <b>{nameOf(s, s.b)}</b> → <b>{nameOf(s, s.a)}</b> <span className="dim">(giống {Math.round(s.score * 100)}%)</span></span>
+                <span>{s.kind === 'person' ? 'Diễn viên' : 'Tag'}: <b>{nameOf(s, s.b)}</b> → <b>{nameOf(s, s.a)}</b> <span className="dim">(giống {Math.round(s.score * 100)}%)</span></span>
                 <span className="acts">
                   <button type="button" className="btn" aria-label="Đổi chiều gộp" title="Đổi chiều gộp" onClick={() => setFlip((f) => { const n = new Set(f), k = pairKey(s); n.delete(k) || n.add(k); return n; })}>⇄</button>
                   <button type="button" className="btn pri" onClick={() => merge(s)}>Gộp</button>

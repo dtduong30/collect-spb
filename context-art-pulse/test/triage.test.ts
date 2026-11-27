@@ -4,7 +4,7 @@ import { suggestPairs } from '../lib/build';
 import { db, updateMany } from '../lib/local';
 import { key } from '../lib/fold';
 import { resolve, similar } from '../lib/names';
-import { addTag, addTagStored, archive, inboxGroups, keep, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeSite, mergeSiteStored, mergeStored } from '../lib/triage';
+import { addTag, addTagStored, archive, inboxGroups, keep, snapshotFields, restoreFields, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeSite, mergeSiteStored, mergeStored } from '../lib/triage';
 import type { Item, Person, Site, Tag } from '../lib/types';
 
 let n = 0;
@@ -265,6 +265,35 @@ describe('undo snapshot', () => {
     for (const o of [a, b, c]) {
       const r = (await db.items.get(o.id))!;
       expect([r.inbox, r.archived, r.status]).toEqual([o.inbox, o.archived, o.status]);
+    }
+  });
+
+  it('snapshotFields captures only the given keys per row', () => {
+    const a = item({ tags: ['t1', 't2'], people: ['p1'], status: 'Sẽ xem', collectionId: 'c1', inbox: 'x', archived: true });
+    const b = item({ tags: [], people: [], status: null, collectionId: null, inbox: '', archived: false });
+    const snap = snapshotFields([a, b], ['tags', 'people']);
+    expect([...snap.keys()]).toEqual([a.id, b.id]);
+    expect(snap.get(a.id)).toEqual({ tags: ['t1', 't2'], people: ['p1'] });
+    expect(snap.get(b.id)).toEqual({ tags: [], people: [] });
+    expect((snap.get(a.id) as Record<string, unknown>).status).toBeUndefined();
+  });
+
+  it('restoreFields restores exactly the captured fields and leaves the rest', async () => {
+    await db.items.clear(); await db.outbox.clear();
+    const a = item({ tags: ['t1'], people: ['p1'], status: 'Sẽ xem', collectionId: 'c1', inbox: 'x', archived: false });
+    const b = item({ tags: ['t2'], people: [], status: null, collectionId: 'c2', inbox: 'y', archived: true });
+    await db.items.bulkPut([a, b]);
+    const ids = [a.id, b.id];
+    const snap = snapshotFields([a, b], ['tags', 'people', 'collectionId', 'archived', 'inbox']);
+    await updateMany('items', ids, (i) => ({ ...i, tags: [], people: [], status: 'Đã xem', collectionId: 'new', archived: false, inbox: '' }));
+    await updateMany('items', ids, restoreFields(snap));
+    for (const o of [a, b]) {
+      const r = (await db.items.get(o.id))!;
+      expect(r.tags).toEqual(o.tags);
+      expect(r.people).toEqual(o.people);
+      expect(r.collectionId).toEqual(o.collectionId);
+      expect(r.archived).toEqual(o.archived);
+      expect(r.inbox).toEqual(o.inbox);
     }
   });
 });

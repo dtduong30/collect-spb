@@ -6,7 +6,7 @@ import ItemList from './ItemList';
 
 type Props = { items: Item[]; ctx: Ctx; personId: string | null; onPerson: (id: string) => void; adult: boolean; selId: string | null; onSelect: (id: string) => void };
 
-/** Người space: grid of people (count, top 2 tags); a person's page groups their items by site. `items` are already mode-visible. */
+/** Diễn viên space: grid of people (count, top 2 tags); a person's page groups their items by site. `items` are already mode-visible. */
 export default function Nguoi({ items, ctx, personId, onPerson, adult, selId, onSelect }: Props) {
   const summary = useMemo(() => personSummary(items, ctx.people), [items, ctx.people]);
   const groups = useMemo(() => (personId ? personGroups(items, personId, ctx.sites) : []), [items, personId, ctx.sites]);
@@ -16,7 +16,7 @@ export default function Nguoi({ items, ctx, personId, onPerson, adult, selId, on
     const p = ctx.people.get(personId);
     return (
       <div className="fade">
-        <button type="button" className="back" onClick={() => onPerson('')}>← Người</button>
+        <button type="button" className="back" onClick={() => onPerson('')}>← Diễn viên</button>
         <h2 style={{ margin: '0 0 4px' }}>{p?.name ?? personId}</h2>
         {!groups.length && <div className="empty">Chưa có mục nào.</div>}
         {groups.map((g) => (
@@ -30,7 +30,7 @@ export default function Nguoi({ items, ctx, personId, onPerson, adult, selId, on
   }
   return (
     <div className="fade">
-      <h3 className="sec"><span>Người · {summary.length}</span></h3>
+      <h3 className="sec"><span>Diễn viên · {summary.length}</span></h3>
       {!summary.length && <div className="empty">{!adult && [...ctx.people.values()].some((p) => !p.mergedInto && !p.deletedAt) ? 'Chưa có người nào ở chế độ SFW.' : 'Chưa có người nào.'}</div>}
       <div className="grid">
         {summary.map(({ person, n, tags }) => (

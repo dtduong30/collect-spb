@@ -1,5 +1,5 @@
 export type Tab = 'xem' | 'nguoi' | 'nguon' | 'hopthu' | 'caidat';
-const TABS: [Tab, string][] = [['xem', 'Xem'], ['nguoi', 'Người'], ['nguon', 'Nguồn'], ['hopthu', 'Hộp thư'], ['caidat', 'Cài đặt']];
+const TABS: [Tab, string][] = [['xem', 'Xem'], ['nguoi', 'Diễn viên'], ['nguon', 'Nguồn'], ['hopthu', 'Hộp thư'], ['caidat', 'Cài đặt']];
 
 /** Tabs under the header on desktop; a fixed bottom bar on mobile (CSS). */
 export default function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
