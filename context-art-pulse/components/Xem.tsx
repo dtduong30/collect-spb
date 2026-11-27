@@ -17,6 +17,9 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
   const list = { ctx, selId, onSelect };
   const openAll = (status?: string) => { setF(status ? { ...NO_FILTER, status: [status] } : NO_FILTER); setAll(true); scrollTo(0, 0); };
 
+  const base = useMemo(() => lib.filter((i) => (!f.status.length || f.status.includes(i.status ?? '')) && (!f.kind.length || f.kind.includes(i.kind))), [lib, f.status, f.kind]);
+  const shown = useMemo(() => sortItems(base.filter((i) => f.tags.every((t) => i.tags.includes(t))), sort), [base, f.tags, sort]);
+
   if (!all) {
     const secs: [string, Item[], string?][] = [['Đang xem dở', h.doing, 'Đang xem'], ['Sẽ xem', h.next, 'Sẽ xem'], ['Mới thêm', h.recent]];
     return (
@@ -33,8 +36,6 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
     );
   }
 
-  const base = lib.filter((i) => (!f.status.length || f.status.includes(i.status ?? '')) && (!f.kind.length || f.kind.includes(i.kind)));
-  const shown = sortItems(base.filter((i) => f.tags.every((t) => i.tags.includes(t))), sort);
   return (
     <div className="fade">
       <button type="button" className="back" onClick={() => setAll(false)}>← Xem</button>
@@ -43,7 +44,7 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
         <span>{shown.length} mục</span>
         <button type="button" onClick={() => setSort(sort === 'az' ? 'new' : 'az')}>{sort === 'az' ? 'A–Z' : 'Mới nhất'}</button>
       </h3>
-      <ItemList items={shown} {...list} />
+      <ItemList key={JSON.stringify(f) + sort} items={shown} {...list} />
     </div>
   );
 }

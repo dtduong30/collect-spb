@@ -12,6 +12,7 @@ const GROUPS = ['gu', 'body', 'vùng', 'thể loại', 'khác'];
 /** `base` = the list after status/kind filters, so tag counts match what a tap would show. */
 export default function Filters({ base, tags, f, setF }: { base: Item[]; tags: Tag[]; f: F; setF: (f: F) => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
   const chip = (k: keyof F, v: string, label: string, n?: number) => {
     const on = f[k].includes(v);
     return (
@@ -21,8 +22,18 @@ export default function Filters({ base, tags, f, setF }: { base: Item[]; tags: T
       </button>
     );
   };
+  const label = (k: keyof F, v: string) => (k === 'kind' ? `${ICON[v as keyof typeof ICON]} ${KIND_NAME[v as keyof typeof KIND_NAME]}` : k === 'tags' ? tags.find((t) => t.id === v)?.name ?? v : v);
+  const active = (['status', 'kind', 'tags'] as const).flatMap((k) => f[k].map((v) => ({ k, v })));
   return (
     <>
+      <div className="chips">
+        <button type="button" className="chip" aria-expanded={show} onClick={() => setShow(!show)}>Lọc{active.length > 0 && ` · ${active.length}`}</button>
+        {!show && active.map(({ k, v }) => (
+          <button key={k + v} type="button" className="chip" aria-label={`Bỏ lọc ${label(k, v)}`}
+            onClick={() => setF({ ...f, [k]: f[k].filter((x) => x !== v) })}>{label(k, v)} ×</button>
+        ))}
+      </div>
+      {show && <>
       <div className="chips"><span className="glabel">trạng thái</span>{STATUSES.map((s) => chip('status', s, s))}</div>
       <div className="chips"><span className="glabel">loại</span>{KINDS.map((k) => chip('kind', k, `${ICON[k]} ${KIND_NAME[k]}`))}</div>
       {GROUPS.map((g) => {
@@ -39,6 +50,7 @@ export default function Filters({ base, tags, f, setF }: { base: Item[]; tags: T
       {f.status.length + f.kind.length + f.tags.length > 0 && (
         <div className="chips"><button type="button" className="chip" onClick={() => setF(NO_FILTER)}>✕ Xoá lọc</button></div>
       )}
+      </>}
     </>
   );
 }

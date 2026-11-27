@@ -1,3 +1,4 @@
+import { memo, useState } from 'react';
 import { titleOf } from '@/lib/selectors';
 import type { Item } from '@/lib/types';
 import type { Ctx } from './App';
@@ -7,11 +8,15 @@ export const KIND_NAME: Record<Item['kind'], string> = { video: 'Video', film: '
 
 type Props = { items: Item[]; ctx: Ctx; selId: string | null; onSelect: (id: string) => void; empty?: string };
 
-export default function ItemList({ items, ctx, selId, onSelect, empty = 'Trống' }: Props) {
+const PAGE = 200;
+
+/** Renders 200 rows, "xem thêm 200" for more. Parent passes a changing `key` to reset the count. */
+export default memo(function ItemList({ items, ctx, selId, onSelect, empty = 'Trống' }: Props) {
+  const [n, setN] = useState(PAGE);
   if (!items.length) return <div className="empty">{empty}</div>;
   return (
     <div>
-      {items.map((it) => {
+      {items.slice(0, n).map((it) => {
         const meta = [
           it.people.map((p) => ctx.people.get(p)?.name).filter(Boolean).join(', '),
           it.code && it.kind !== 'code' ? it.code : '',
@@ -29,11 +34,12 @@ export default function ItemList({ items, ctx, selId, onSelect, empty = 'Trống
             <span className="r">
               {it.status && <span className="st">{it.status}</span>}
               {it.progress && ' ' + it.progress.slice(0, 14)}
-              {it.nsfw && <span className="err"> 18+</span>}
+              {it.nsfw && <span className="mu"> 18+</span>}
             </span>
           </button>
         );
       })}
+      {items.length > n && <button type="button" className="btn" onClick={() => setN(n + PAGE)}>xem thêm {PAGE}</button>}
     </div>
   );
-}
+});
