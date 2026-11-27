@@ -19,6 +19,8 @@ async function run(fetcher: Fetcher) {
 
   while (more) {
     const res = await fetcher(URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cursor, changes }) });
+    // R15: session gone → log in again; the outbox stays and pushes after re-login
+    if (res.status === 401) globalThis.location?.assign('/login');
     if (!res.ok) throw new Error(`sync failed: ${res.status}`);
     const r = (await res.json()) as SyncResult;
     await db.transaction('rw', [db.items, db.people, db.tags, db.sites, db.collections, db.outbox, db.meta], async () => {

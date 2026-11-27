@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, pendingCount, rejectedRows, update, write } from '../lib/local';
 import { syncNow } from '../lib/sync-client';
 
@@ -71,6 +71,17 @@ describe('local store + sync client', () => {
   it('non-2xx clears nothing', async () => {
     await write('items', item('a'));
     await expect(syncNow(async () => reply({ error: 'x' }, 500))).rejects.toThrow();
+    expect(await pendingCount()).toBe(1);
+  });
+
+  it('401 sends the page to /login and keeps the outbox for after re-login (R15)', async () => {
+    await write('items', item('a'));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { assign });
+    try {
+      await expect(syncNow(async () => reply({ error: 'unauthorized' }, 401))).rejects.toThrow();
+    } finally { vi.unstubAllGlobals(); }
+    expect(assign).toHaveBeenCalledWith('/login');
     expect(await pendingCount()).toBe(1);
   });
 

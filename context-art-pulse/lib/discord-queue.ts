@@ -9,7 +9,7 @@ import { fromSql, type Item } from './types';
 type Q = Pick<Db, 'query'>;
 type Post = { item_id: string; channel_id: string; thread_id: string; message_id: string | null; managed: boolean; posted_hash: string | null };
 
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 5;
 const live = (it: Item) => it.postToDiscord && !it.secret && !it.archived && !it.deletedAt;
 
 /**
@@ -29,6 +29,10 @@ export async function enqueue(q: Q, it: Item, prev?: Item) {
 
 const sleep1 = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const hash = (x: unknown) => createHash('sha1').update(JSON.stringify(x)).digest('hex');
+
+/** The api with a 1 s pause before every request (1 request/second). */
+export const slowed = (api: DiscordApi, sleep = sleep1) =>
+  Object.fromEntries(Object.entries(api).map(([k, f]) => [k, async (...a: unknown[]) => { await sleep(1000); return (f as (...x: unknown[]) => unknown)(...a); }])) as DiscordApi;
 
 const DRAIN_LOCK = 816_016; // arbitrary advisory lock key, used only here
 
@@ -54,7 +58,7 @@ async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<s
     personThreads: new Map((await db.query(`select person_id, thread_id from person_threads`)).map((r) => [r.person_id, r.thread_id] as [string, string])),
     tags: new Map((await db.query(`select * from tags`)).map((r) => { const t = fromSql('tags', r); return [t.id, t]; })),
   };
-  const slow = Object.fromEntries(Object.entries(api).map(([k, f]) => [k, async (...a: unknown[]) => { await sleep(1000); return (f as (...x: unknown[]) => unknown)(...a); }])) as DiscordApi;
+  const slow = slowed(api, sleep);
   const forums = new Map<string, ReturnType<DiscordApi['forumTags']>>();
   const forumTags = (c: string) => forums.get(c) ?? forums.set(c, slow.forumTags(c)).get(c)!;
 
@@ -92,7 +96,7 @@ async function remove(db: Q, api: DiscordApi, post: Post, archive: boolean) {
   await db.query(`delete from discord_posts where item_id = $1`, [post.item_id]);
 }
 
-async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: Post | undefined, forumTags: DiscordApi['forumTags']) {
+export async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: Post | undefined, forumTags: DiscordApi['forumTags']) {
   const save = (threadId: string, messageId: string | null, h: string, managed = true) => db.query(
     `insert into discord_posts (item_id, channel_id, thread_id, message_id, managed, posted_hash, synced_at) values ($1, $2, $3, $4, $5, $6, now())
      on conflict (item_id) do update set channel_id = $2, thread_id = $3, message_id = $4, managed = $5, posted_hash = $6, synced_at = now()`,

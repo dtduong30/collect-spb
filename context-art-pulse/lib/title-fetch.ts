@@ -89,6 +89,9 @@ async function fetchOne(url: string, fetcher: typeof fetch, resolve: Resolve): P
   }
 }
 
+/** Items per cron / settings sweep. */
+export const SWEEP = 50;
+
 /**
  * Fetches titles for candidates (given ids, or a 'sweep' of any), at most `limit`, in parallel.
  * Writes bump seq so devices pull the change, and leave updated_at alone (R12).

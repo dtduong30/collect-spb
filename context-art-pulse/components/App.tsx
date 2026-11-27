@@ -12,6 +12,7 @@ import Header from './Header';
 import Inbox from './Inbox';
 import QuickAdd from './QuickAdd';
 import RegisterSW from './RegisterSW';
+import Settings from './Settings';
 import ItemList from './ItemList';
 import TabBar, { type Tab } from './TabBar';
 import Nguoi from './Nguoi';
@@ -111,6 +112,8 @@ export default function App() {
             <Nguoi items={vis} personId={pPage} onPerson={openPerson} {...list} />
           ) : tab === 'nguon' ? (
             <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
+          ) : tab === 'caidat' ? (
+            <Settings />
           ) : (
             <Inbox items={items} vis={vis} people={people} tags={tags} ctx={ctx} />
           )}
