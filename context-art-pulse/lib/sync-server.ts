@@ -90,8 +90,8 @@ export async function applyAndPull(db: Db, body: { cursor: number; changes: Chan
     if (!isTable(table)) { reject('unknown table'); continue; }
     if (!id || typeof row.updatedAt !== 'string' || Number.isNaN(Date.parse(row.updatedAt))) { reject('id and updatedAt required'); continue; }
     try {
-      const r = await db.transaction(async (tx) => {
-        if (table !== 'items') return write(tx, table, row);
+      // other tables are one statement: a transaction adds only round trips. Items read, write and enqueue together.
+      const r = table !== 'items' ? await write(db, table, row) : await db.transaction(async (tx) => {
         const [stored] = await tx.query(`select * from items where id = $1`, [id]);
         const prev = stored && fromSql('items', stored);
         const r = await write(tx, table, row);

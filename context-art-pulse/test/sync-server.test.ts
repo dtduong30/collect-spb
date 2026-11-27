@@ -147,4 +147,21 @@ describe('parseSyncBody', () => {
     expect(parseSyncBody({ cursor: 0, changes: [] })).toEqual({ body: { cursor: 0, changes: [] } });
     expect(parseSyncBody({ cursor: 42, changes: [null] })).toEqual({ body: { cursor: 42, changes: [null] } });
   });
+
+  it('mixed push: only item rows open a transaction; outcomes unchanged', async () => {
+    const db = await testDb();
+    let tx = 0;
+    const counted = { ...db, transaction: ((fn: any) => { tx++; return db.transaction(fn); }) as typeof db.transaction };
+    const r = await applyAndPull(counted, { cursor: 0, changes: [
+      { table: 'tags', row: { id: 't1', name: 'x', grp: 'g', aliases: [], updatedAt: T0 } as any },
+      { table: 'items', row: item('a') },
+      { table: 'people', row: { id: 'p1', name: 'y', aliases: [], updatedAt: T0 } as any },
+      { table: 'bogus' as any, row: { id: 'z', updatedAt: T0 } as any },
+    ] });
+    expect(tx).toBe(1);
+    expect(r.created).toEqual(['a']);
+    expect(r.rejected).toEqual([{ table: 'bogus', id: 'z', error: 'unknown table' }]);
+    expect(r.changes.map((c) => c.table + ':' + c.row.id).sort()).toEqual(['items:a', 'people:p1', 'tags:t1']);
+    expect(new Set(r.changes.map((c) => c.row.seq)).size).toBe(3);
+  });
 });

@@ -4,39 +4,53 @@ import type { Change, SyncResult } from './sync-server';
 
 type Fetcher = typeof fetch;
 const URL = '/api/sync';
+export const PUSH_BATCH = 200; // rows per push request; the server spends several round trips per row
 
 async function run(fetcher: Fetcher) {
   const snapshot = await db.outbox.toArray(); // only these n are cleared afterwards
   const sentNs = new Set(snapshot.map((e) => e.n!));
   const latest = new Map<string, Change>();
+  const nsOf = new Map<string, number[]>(); // outbox entries each pushed row stands for
   for (const e of snapshot) {
+    const k = e.table + ':' + e.id;
     const row = await (db as any)[e.table].get(e.id);
-    if (row) latest.set(e.table + ':' + e.id, { table: e.table, row });
+    if (row) latest.set(k, { table: e.table, row });
+    nsOf.set(k, [...(nsOf.get(k) ?? []), e.n!]);
   }
-  const sent = [...latest.values()];
+  const all = [...latest.entries()];
+  const queue: [string, Change][][] = [];
+  for (let i = 0; i < all.length; i += PUSH_BATCH) queue.push(all.slice(i, i + PUSH_BATCH));
+  // entries whose row is gone are never sent; clear them with the first request
+  const orphan = snapshot.filter((e) => !latest.has(e.table + ':' + e.id)).map((e) => e.n!);
   let cursor = ((await db.meta.get('cursor'))?.value as number) ?? 0;
-  let changes = sent, pulled = 0, more = true;
+  let pulled = 0, first = true;
 
-  while (more) {
+  for (;;) {
+    const batch = queue.shift() ?? [];
+    const changes = batch.map(([, c]) => c);
+    const clear = batch.flatMap(([k]) => nsOf.get(k)!);
+    if (first) clear.push(...orphan);
+    first = false;
     const res = await fetcher(URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cursor, changes }) });
     // R15: session gone → log in again; the outbox stays and pushes after re-login
     if (res.status === 401) globalThis.location?.assign('/login');
-    if (!res.ok) throw new Error(`sync failed: ${res.status}`);
+    if (!res.ok) throw new Error(`sync failed: ${res.status}`); // earlier batches are already cleared; the rest stay for next sync
     const r = (await res.json()) as SyncResult;
     await db.transaction('rw', [db.items, db.people, db.tags, db.sites, db.collections, db.outbox, db.meta], async () => {
       // an entry that was not in the snapshot is an edit made during the sync: keep it and its local row
       const mine = new Set((await db.outbox.toArray()).filter((e) => !sentNs.has(e.n!)).map((e) => e.table + ':' + e.id));
       for (const c of r.changes) if (!mine.has(c.table + ':' + c.row.id)) await (db as any)[c.table].put(c.row);
-      if (changes === sent) await db.outbox.bulkDelete([...sentNs]);
+      await db.outbox.bulkDelete(clear);
       if (r.rejected.length) {
         const kept = ((await db.meta.get('rejected'))?.value as RejectedRow[]) ?? [];
-        const add = r.rejected.map((x) => ({ ...x, row: sent.find((c) => c.table === x.table && c.row.id === x.id)?.row }));
+        const add = r.rejected.map((x) => ({ ...x, row: changes.find((c) => c.table === x.table && c.row.id === x.id)?.row }));
         await db.meta.put({ key: 'rejected', value: [...kept, ...add] });
       }
       await db.meta.put({ key: 'cursor', value: r.cursor });
     });
     pulled += r.changes.length;
-    cursor = r.cursor; more = r.more; changes = [];
+    cursor = r.cursor;
+    if (!queue.length && !r.more) break; // push every batch first, then pull until the server is done
   }
   return { pushed: snapshot.length, pulled };
 }

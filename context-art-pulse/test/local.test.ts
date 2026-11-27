@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, pendingCount, rejectedRows, update, updateMany, write } from '../lib/local';
-import { syncNow } from '../lib/sync-client';
+import { PUSH_BATCH, syncNow } from '../lib/sync-client';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, type: 'watch', kind: 'film', title: id, status: null, inbox: '', addedAt: '2026-01-01T00:00:00Z', people: [], tags: [], updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
@@ -129,5 +129,22 @@ describe('local store + sync client', () => {
     const f = async () => { live++; max = Math.max(max, live); await new Promise((r) => setTimeout(r, 10)); live--; return ok(); };
     await Promise.all([syncNow(f), syncNow(f), syncNow(f)]);
     expect(max).toBe(1);
+  });
+
+  it('pushes the outbox in batches of PUSH_BATCH until empty', async () => {
+    expect(PUSH_BATCH).toBe(200);
+    for (let i = 0; i < 450; i++) await write('items', item('b' + i));
+    const sizes: number[] = [];
+    const r = await syncNow(async (_u, init) => { sizes.push(JSON.parse(String(init!.body)).changes.length); return ok(); });
+    expect(sizes).toEqual([200, 200, 50]);
+    expect(r.pushed).toBe(450);
+    expect(await pendingCount()).toBe(0);
+  });
+
+  it('a failing 2nd batch keeps the unsent rows in the outbox', async () => {
+    for (let i = 0; i < 450; i++) await write('items', item('b' + i));
+    let n = 0;
+    await expect(syncNow(async () => (++n === 2 ? reply({ error: 'x' }, 500) : ok()))).rejects.toThrow();
+    expect(await pendingCount()).toBe(250);
   });
 });
