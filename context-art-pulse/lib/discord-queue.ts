@@ -10,7 +10,7 @@ type Q = Pick<Db, 'query'>;
 type Post = { item_id: string; channel_id: string; thread_id: string; message_id: string | null; managed: boolean; posted_hash: string | null };
 
 export const MAX_ATTEMPTS = 5;
-/** Cron stops starting Discord jobs this long after the request began; leaves ~15 s of the 60 s for the job in flight. */
+/** Cron stops starting Discord jobs this long after the request began; worst case 45 s + ≤4×(1 s pace + 2.5 s timeout) ≈ 59 s of the 60 s. */
 export const CRON_BUDGET_MS = 45_000;
 const live = (it: Item) => it.postToDiscord && !it.secret && !it.archived && !it.deletedAt;
 

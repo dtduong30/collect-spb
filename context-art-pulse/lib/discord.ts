@@ -44,6 +44,7 @@ export function discordApi(token: string, f: typeof fetch = fetch): DiscordApi {
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await f(`https://discord.com/api/v10${path}`, {
       method, headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(2500), // a hung request must not run the cron past its 60 s
     });
     if (method === 'DELETE' && r.status === 404) return null; // already deleted by hand: done
     if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);

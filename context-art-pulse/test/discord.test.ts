@@ -193,4 +193,11 @@ describe('discordApi', () => {
     await expect(api.deleteThread('th1')).resolves.toBeUndefined();
     await expect(api.editMessage('th1', 'm1', 'x')).rejects.toThrow(/404/);
   });
+  it('a request Discord never answers aborts after 2.5 s', async () => {
+    // fake fetch that hangs until its signal aborts
+    const hang = ((_u: string, init: RequestInit) => new Promise((_, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as typeof fetch;
+    const t = Date.now();
+    await expect(discordApi('tok', hang).deleteThread('th1')).rejects.toThrow();
+    expect(Date.now() - t).toBeGreaterThanOrEqual(2400);
+  }, 6000);
 });

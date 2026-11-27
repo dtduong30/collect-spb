@@ -13,7 +13,8 @@ const codeText = (c: string | null) => (c ? `${c} ${(c.match(/\d+/g) ?? []).join
 
 const opts = {
   // splits FC2-PPV-3692007 into fc, 2, ppv, 3692007; letter<->digit boundaries too, so abc925 = abc 925 (query and index share this)
-  tokenize: (s: string) => s.split(/[\s\p{P}\p{S}]+|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u).filter(Boolean),
+  // lookahead only: lookbehind is a SyntaxError on Safari < 16.4 (blank app)
+  tokenize: (s: string) => s.replace(/(\p{L})(?=\p{N})/gu, '$1 ').replace(/(\p{N})(?=\p{L})/gu, '$1 ').split(/[\s\p{P}\p{S}]+/u).filter(Boolean),
   processTerm: (t: string) => fold(t),
 };
 
