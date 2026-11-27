@@ -108,4 +108,13 @@ describe('commit', () => {
     expect(await db.people.get('p_lenahart')).toMatchObject({ name: 'Lena Hart' });
     expect(await db.items.count()).toBe(2);
   });
+
+  it('a new site is never marked nsfw by quick add, so a later SFW add stays SFW', async () => {
+    const [a] = await commit(preview('https://tubehost.com/watch/a1 - Mara Vale', ctx({ mode: 'adult', adult18: true })));
+    expect((await db.items.get(a))!.nsfw).toBe(true);
+    expect((await db.sites.get('s_tubehost'))!.nsfw).toBe(false);
+    const sites = new Map((await db.sites.toArray()).map((x) => [x.id, x]));
+    const [b] = await commit(preview('https://tubehost.com/watch/b2 - Mara Vale', ctx({ sites })));
+    expect((await db.items.get(b))!.nsfw).toBe(false);
+  });
 });

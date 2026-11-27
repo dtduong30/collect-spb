@@ -13,7 +13,7 @@ const kindName = (k: Kind) => (k === 'person' ? 'Người' : KIND_NAME[k]);
 export default function QuickAdd({ items, sites, adult, onClose, onOpen }: Props) {
   const [text, setText] = useState('');
   const [watchLater, setWatchLater] = useState(true);
-  const [adult18, setAdult18] = useState(true);
+  const [adult18, setAdult18] = useState(false);
   const [kinds, setKinds] = useState(new Map<string, Kind>());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');

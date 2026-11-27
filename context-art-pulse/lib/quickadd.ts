@@ -97,7 +97,8 @@ export async function commit(lines: PreviewLine[]): Promise<string[]> {
       const s = siteOf(d.url);
       sid = siteId(s.key);
       const site = await db.sites.get(sid);
-      if (!site || site.deletedAt) await write('sites', { id: sid, name: s.name, domains: s.domain ? [s.domain] : [], folder: s.folder, nsfw: d.nsfw, updatedAt: '', deletedAt: null, seq: 0 });
+      // never nsfw from here: a sticky site flag would force every later add on it NSFW (set by the importer or a site edit only)
+      if (!site || site.deletedAt) await write('sites', { id: sid, name: s.name, domains: s.domain ? [s.domain] : [], folder: s.folder, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 });
       else if (s.domain && !site.domains.includes(s.domain)) await write('sites', { ...site, domains: [...site.domains, s.domain] });
     }
     const id = ulid();
