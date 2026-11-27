@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { suggestPairs, tagId, type Suggestion } from '@/lib/names';
 import { updateMany } from '@/lib/local';
 import { visiblePeople } from '@/lib/mode';
-import { addTagStored, archive, inboxGroups, keep, markPersonStored, mergeStored } from '@/lib/triage';
+import { addTagStored, archive, inboxGroups, keep, markPersonStored, mergeStored, restoreTriage, snapshotTriage } from '@/lib/triage';
 import type { Item, Person, Tag } from '@/lib/types';
 import type { Ctx } from './App';
 import { ICON, KIND_NAME } from './ItemList';
@@ -30,6 +30,8 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   const [flip, setFlip] = useState<Set<string>>(new Set()); // pairs whose winner the author swapped
   const [tagText, setTagText] = useState('');
   const [err, setErr] = useState('');
+  const [undo, setUndo] = useState<{ text: string; ids: string[]; snap: ReturnType<typeof snapshotTriage> } | null>(null);
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(t); }, [undo]);
 
   const remaining = groups.reduce((n, g) => n + g.items.filter((i) => !done.has(i.id)).length, 0);
   const bar = (rest: number) => <div className="bar" role="progressbar" aria-valuenow={done.size} aria-valuemax={done.size + rest}><i style={{ width: `${done.size + rest ? (100 * done.size) / (done.size + rest) : 0}%` }} /></div>;
@@ -51,11 +53,22 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
       .map((s) => (flip.has(pairKey(s)) ? { ...s, a: s.b, b: s.a } : s));
   }, [pairs, items, vis, people, nope, flip]);
 
-  const run = async (f: () => Promise<void>) => { try { await f(); setErr(''); } catch { setErr('Không lưu được, thử lại.'); } };
+  const run = async (f: () => Promise<void>) => { try { await f(); setErr(''); return true; } catch { setErr('Không lưu được, thử lại.'); return false; } };
   // update() changes the stored row so a triage write never reverts a newer edit.
   const apply = (ids: string[], fn: (i: Item) => Item) => run(async () => {
     setDone((d) => new Set([...d, ...ids]));
-    await updateMany('items', ids, fn);
+    try { await updateMany('items', ids, fn); } catch (e) { setDone((d) => { const n = new Set(d); ids.forEach((id) => n.delete(id)); return n; }); throw e; } // all-or-nothing: nothing saved, so none are done
+  });
+  // Bulk action with an 8 s undo bar; a new bulk action replaces the pending bar.
+  const bulk = (its: Item[], verb: string, fn: (i: Item) => Item) => {
+    const snap = snapshotTriage(its), ids = its.map((i) => i.id);
+    setUndo(null);
+    return apply(ids, fn).then((ok) => { if (ok) setUndo({ text: `${verb} ${ids.length} mục`, ids, snap }); });
+  };
+  const undoNow = () => undo && run(async () => {
+    await updateMany('items', undo.ids, restoreTriage(undo.snap));
+    setDone((d) => { const n = new Set(d); undo.ids.forEach((id) => n.delete(id)); return n; });
+    setUndo(null);
   });
 
   const merge = (s: Suggestion) => run(() => mergeStored(s.kind, s.a, s.b));
@@ -115,18 +128,18 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
               ))}
             </div>
           )}
-          <input className="inp" style={{ marginTop: 12, maxWidth: 300 }} placeholder="Thêm tag, Enter…" value={tagText} onChange={(e) => setTagText(e.target.value)}
-            onKeyDown={(e) => {
-              const v = tagText.trim();
-              if (e.key !== 'Enter' || !v || !tagId(v).slice(2)) return;
-              run(async () => { await addTagStored(cur.id, v); setTagText(''); });
-            }} />
           <div className="acts">
             <button type="button" className="btn pri" onClick={() => act('keep')}>Giữ <kbd>G</kbd></button>
             <button type="button" className="btn" onClick={() => act('later')}>Giữ + Sẽ xem <kbd>S</kbd></button>
             <button type="button" className="btn" onClick={() => act('archive')}>Lưu trữ <kbd>A</kbd></button>
             <button type="button" className="btn" onClick={() => act('skip')}>Bỏ qua <kbd>→</kbd></button>
           </div>
+          <input className="inp" style={{ marginTop: 12, maxWidth: 300 }} placeholder="Thêm tag, Enter…" value={tagText} onChange={(e) => setTagText(e.target.value)}
+            onKeyDown={(e) => {
+              const v = tagText.trim();
+              if (e.key !== 'Enter' || !v || !tagId(v).slice(2)) return;
+              run(async () => { await addTagStored(cur.id, v); setTagText(''); });
+            }} />
           {err && <p className="err" role="alert">{err}</p>}
         </div>
       </div>
@@ -139,6 +152,7 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
       <div className="mu">{remaining} mục chờ · đã xử lý {done.size}</div>
       {bar(remaining)}
       {err && <p className="err" role="alert">{err}</p>}
+      {undo && <div className="undo fade" role="status">{undo.text} · <button type="button" className="btn" onClick={undoNow}>Hoàn tác</button></div>}
       {sugs.length > 0 && (
         <>
           <h3 className="sec"><span>Gộp trùng? · {sugs.length}</span></h3>
@@ -164,15 +178,15 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
             <div><b>{x.reason}</b> <span className="mu">· {x.items.length}</span><div className="dim" style={{ fontSize: 14 }}>{HELP[x.reason] ?? ''}</div></div>
             <span className="acts">
               <button type="button" className="btn pri" onClick={() => { setSkipped([]); setReason(x.reason); }}>Phân loại từng mục</button>
-              <button type="button" className="btn" onClick={() => apply(x.items.map((i) => i.id), (i) => keep(i))}>Giữ hết</button>
-              <button type="button" className="btn" onClick={() => apply(x.items.map((i) => i.id), archive)}>Lưu trữ hết</button>
+              <button type="button" className="btn" onClick={() => bulk(x.items, 'Đã giữ', (i) => keep(i))}>Giữ hết</button>
+              <button type="button" className="btn" onClick={() => bulk(x.items, 'Đã lưu trữ', archive)}>Lưu trữ hết</button>
             </span>
           </div>
           <details>
-            <summary>Lưu trữ theo site</summary>
+            <summary className="btn">▸ Lưu trữ theo site</summary>
             <div className="chips">
               {[...x.bySite].sort((a, b) => b[1].length - a[1].length).map(([sid, its]) => (
-                <button key={sid} type="button" className="chip" onClick={() => apply(its.map((i) => i.id), archive)}>
+                <button key={sid} type="button" className="chip" onClick={() => bulk(its, 'Đã lưu trữ', archive)}>
                   {(sid && ctx.sites.get(sid)?.name) || 'Không có site'} · {its.length}
                 </button>
               ))}

@@ -25,6 +25,11 @@ export function inboxGroups(items: Item[]): InboxGroup[] {
 export const keep = (it: Item, o: { watchLater?: boolean } = {}): Item => ({ ...it, inbox: '', ...(o.watchLater ? { status: 'Sẽ xem' as const } : {}) });
 export const archive = (it: Item): Item => ({ ...it, inbox: '', archived: true });
 
+type Prev = Pick<Item, 'inbox' | 'archived' | 'status'>;
+/** Undo for bulk triage: snapshot the fields keep/archive touch, then restore exactly those per row. */
+export const snapshotTriage = (items: Item[]): Map<string, Prev> => new Map(items.map((i) => [i.id, { inbox: i.inbox, archived: i.archived, status: i.status }]));
+export const restoreTriage = (snap: Map<string, Prev>) => (it: Item): Item => ({ ...it, ...snap.get(it.id) });
+
 const titleCase = (s: string) => s.trim().replace(/\s+/g, ' ').replace(/(^|\s)(\S)/g, (_, a: string, c: string) => a + c.toUpperCase());
 
 /** "👤 X là người": X becomes a person on this item. The item keeps its kind/type: the line is a clip *of* X, not X itself.

@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { suggestPairs } from '../lib/build';
-import { db } from '../lib/local';
+import { db, updateMany } from '../lib/local';
 import { key } from '../lib/fold';
 import { resolve, similar } from '../lib/names';
-import { addTag, addTagStored, archive, inboxGroups, keep, markPerson, markPersonStored, mergeEntities, mergeStored } from '../lib/triage';
+import { addTag, addTagStored, archive, inboxGroups, keep, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeStored } from '../lib/triage';
 import type { Item, Person, Tag } from '../lib/types';
 
 let n = 0;
@@ -201,5 +201,22 @@ describe('stored triage actions', () => {
     await mergeStored('person', 'p_d', 'p_v'); // winner deleted
     await mergeStored('person', 'p_v', 'p_d'); // loser deleted
     expect(await outboxIds()).toEqual([]);
+  });
+});
+
+describe('undo snapshot', () => {
+  beforeEach(async () => { await db.items.clear(); await db.outbox.clear(); });
+  it('restores each row\'s own previous inbox/archived/status in one transaction', async () => {
+    const a = item({ inbox: 'A', status: null }), b = item({ inbox: 'B', archived: true, status: 'Sẽ xem' }), c = item({ inbox: 'A', status: 'Đang xem' });
+    await db.items.bulkPut([a, b, c]);
+    const ids = [a.id, b.id, c.id];
+    const snap = snapshotTriage([a, b, c]);
+    await updateMany('items', ids, (i) => keep(i, { watchLater: true }));
+    expect((await db.items.get(a.id))!.status).toBe('Sẽ xem');
+    await updateMany('items', ids, restoreTriage(snap));
+    for (const o of [a, b, c]) {
+      const r = (await db.items.get(o.id))!;
+      expect([r.inbox, r.archived, r.status]).toEqual([o.inbox, o.archived, o.status]);
+    }
   });
 });

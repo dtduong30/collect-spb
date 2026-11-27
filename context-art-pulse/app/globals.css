@@ -92,7 +92,9 @@ h3.sec button{background:none;border:0;color:var(--mu);font-size:14px;min-height
 .tri{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:680px}
 .tri h2{margin:10px 0;font-size:24px;word-break:break-word}
 .tri pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border-radius:8px;padding:10px;font-size:13px;color:var(--mu);margin:10px 0}
-.tri .acts{margin-top:20px}
+.tri .acts{margin:20px 0 12px}
+.undo{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:35;display:flex;align-items:center;gap:10px;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 16px;white-space:nowrap}
+@media (max-width:899px){.undo{bottom:calc(64px + env(safe-area-inset-bottom))}}
 kbd{font:11px ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--mu)}
 .bar{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin:10px 0 20px}.bar i{display:block;height:100%;background:var(--green)}
 
