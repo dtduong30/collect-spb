@@ -142,6 +142,17 @@ describe('discord queue', () => {
     expect(await queue(db)).toHaveLength(1);
   });
 
+  it('stops starting jobs at the deadline and leaves the rest queued', async () => {
+    const db = await setup();
+    const f = fake();
+    await push(db, [item('a'), item('b'), item('c')]);
+    let t = 0; // each started job's checks advance the fake clock by 10
+    const now = () => (t += 10) - 10;
+    expect(await drain(lock(db, true), 10, f.api, CH, async () => {}, 20, now)).toEqual({ done: 2, failed: 0 }); // checks at 0, 10 pass; 20 stops
+    expect((await queue(db)).map((q) => q.item_id)).toEqual(['c']);
+    expect(f.calls.filter((c) => c[0] === 'createForumPost')).toHaveLength(2);
+  });
+
   it('a 5th failure keeps the row with last_error and stops retrying', async () => {
     const db = await setup();
     const f = fake(true);

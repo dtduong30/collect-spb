@@ -10,6 +10,8 @@ type Q = Pick<Db, 'query'>;
 type Post = { item_id: string; channel_id: string; thread_id: string; message_id: string | null; managed: boolean; posted_hash: string | null };
 
 export const MAX_ATTEMPTS = 5;
+/** Cron stops starting Discord jobs this long after the request began; leaves ~15 s of the 60 s for the job in flight. */
+export const CRON_BUDGET_MS = 45_000;
 const live = (it: Item) => it.postToDiscord && !it.secret && !it.archived && !it.deletedAt;
 
 /**
@@ -46,11 +48,12 @@ export const withDrainLock = <T>(db: Db, fn: () => Promise<T>) => db.transaction
 /** Runs up to n jobs, 1 request per second. A job failing its 5th time stays in the queue with last_error. */
 // ponytail: one global lock so two drains never post the same job twice; a drain that finds it taken does nothing and its
 // jobs wait for the next sync or the cron. Ceiling: one drain at a time; per-job row locks if the queue ever needs parallel drains.
-export async function drain(db: Db, n: number, api: DiscordApi, channels: Record<string, string>, sleep = sleep1) {
-  return (await withDrainLock(db, () => drainLocked(db, n, api, channels, sleep))) ?? { done: 0, failed: 0 };
+// deadline (absolute ms, per `now`): no job is started once now() >= deadline; a started job finishes, the rest stay queued.
+export async function drain(db: Db, n: number, api: DiscordApi, channels: Record<string, string>, sleep = sleep1, deadline = Infinity, now = Date.now) {
+  return (await withDrainLock(db, () => drainLocked(db, n, api, channels, sleep, deadline, now))) ?? { done: 0, failed: 0 };
 }
 
-async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<string, string>, sleep: typeof sleep1) {
+async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<string, string>, sleep: typeof sleep1, deadline: number, now: () => number) {
   const jobs = await db.query<{ id: string; item_id: string; op: string; v: string }>(
     `select id, item_id, op, created_at::text as v from discord_queue where attempts < ${MAX_ATTEMPTS} order by id limit $1`, [n]);
   let done = 0, failed = 0;
@@ -65,6 +68,7 @@ async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<s
   const forumTags = (c: string) => forums.get(c) ?? forums.set(c, slow.forumTags(c)).get(c)!;
 
   for (const j of jobs) {
+    if (now() >= deadline) break;
     try {
       const [row] = await db.query(`select * from items where id = $1`, [j.item_id]);
       const it = row && fromSql('items', row);
