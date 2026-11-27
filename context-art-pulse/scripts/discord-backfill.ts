@@ -25,15 +25,16 @@ export async function backfill(db: Db, api: DiscordApi | null, { apply, channels
       `select i.*, exists (select 1 from discord_posts d where d.item_id = i.id) as posted from items i join sites s on s.id = i.site_id
        where i.type = 'source' and s.deleted_at is null and i.deleted_at is null and not i.secret and not i.archived
        order by i.site_id, i.added_at, i.id`);
-    const groups = new Map<string, { siteId: string; channelId: string; links: number; todo: Item[] }>();
+    const groups = new Map<string, { siteId: string; channelId: string; links: number; todo: Item[]; unflagged: string[] }>();
     for (const row of rows) {
       const it = fromSql('items', row);
       const r = route(it, ctx);
       if (r?.kind !== 'sitePost') continue;
       const k = it.siteId + ' ' + r.channelId;
-      const g = groups.get(k) ?? groups.set(k, { siteId: it.siteId!, channelId: r.channelId, links: 0, todo: [] }).get(k)!;
+      const g = groups.get(k) ?? groups.set(k, { siteId: it.siteId!, channelId: r.channelId, links: 0, todo: [], unflagged: [] }).get(k)!;
       g.links++;
       if (!row.posted) g.todo.push(it);
+      else if (!it.postToDiscord) g.unflagged.push(it.id); // posted by a run cut off before its flag update
     }
     return { groups, planned: [...groups.values()].map((g) => ({ siteId: g.siteId, channel: nameOf.get(g.channelId)!, links: g.links })) };
   };
@@ -46,10 +47,12 @@ export async function backfill(db: Db, api: DiscordApi | null, { apply, channels
     let n = 0;
     for (const [k, g] of groups) {
       if (g.todo.length && !hasPost.has(k)) n++; // the first upsert creates the site post
+      const flag = (ids: string[]) => db.query(`update items set post_to_discord = true, seq = nextval('change_seq') where id = any($1)`, [ids]); // updated_at kept (R12)
+      if (g.unflagged.length) await flag(g.unflagged);
       for (const it of g.todo) {
         // the queue's own upsert: same message text, site post on first use, discord_posts row (managed) after each message
         await upsert(db, slow, it, { kind: 'sitePost', channelId: g.channelId, tagNames: [] }, undefined, slow.forumTags);
-        await db.query(`update items set post_to_discord = true, seq = nextval('change_seq') where id = $1`, [it.id]); // updated_at kept (R12)
+        await flag([it.id]);
         n++;
       }
     }

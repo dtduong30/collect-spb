@@ -98,6 +98,9 @@ describe('discord backfill', () => {
     expect((await backfill(lock(db), f.api, { apply: true, ...f.opts })).created).toBe(5);
     expect(f.calls.map((c) => c.slice(0, 2))).toEqual([
       ['sendMessage', 'th-old'], ['createForumPost', 'c-sites18'], ['sendMessage', 'th2'], ['createForumPost', 'c-sites18'], ['sendMessage', 'th4']]);
+    // a1 was posted by a run cut off before its flag update: it is flagged now, not re-posted
+    expect(await db.query(`select id, post_to_discord from items where id in ('a1', 'a2') order by id`))
+      .toEqual([{ id: 'a1', post_to_discord: true }, { id: 'a2', post_to_discord: true }]);
   });
 
   it('a later secret flip of a backfilled item queues a delete (R21)', async () => {
