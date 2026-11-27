@@ -47,6 +47,11 @@ describe('extractTitle', () => {
     expect(extractTitle('<title>Pornhub.com</title>', 'www.pornhub.com')).toBeNull();
     expect(extractTitle('<p>no title</p>', 'pub.test')).toBeNull();
   });
+  it('a huge many-separator title is capped before stripping (no CPU stall)', () => {
+    const t0 = performance.now();
+    expect(extractTitle(`<title>${'a | '.repeat(250_000)}end</title>`, 'pub.test')!.length).toBeLessThanOrEqual(300);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
 });
 
 describe('fetchTitles', () => {
@@ -73,7 +78,16 @@ describe('fetchTitles', () => {
     expect(seen).toEqual(['https://pub.test/v/a']);
   });
 
-  it('a redirect to a private host is refused (manual, re-checked every hop, at most 3)', async () => {
+  it('redirect to private refused', async () => {
+    const db = await seed([item('m')]);
+    const seen: string[] = [];
+    const fetcher = async (u: string) => (seen.push(u), new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }));
+    expect(await fetchTitles(db, ['m'], 10, fetcher as typeof fetch, resolve)).toEqual({ ok: 0, failed: 0, blocked: 1 });
+    expect(seen).toEqual(['https://pub.test/v/m']);
+    expect(await get(db, 'm')).toMatchObject({ title_fetch: 'blocked', fetched_title: null });
+  });
+
+  it('redirects are manual, re-checked every hop, at most 3', async () => {
     const db = await seed([item('r'), item('loop')]);
     const fetcher = async (u: string) =>
       u.endsWith('/v/r') ? new Response(null, { status: 302, headers: { location: 'http://lan.test/admin' } })

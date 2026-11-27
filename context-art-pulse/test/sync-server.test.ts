@@ -50,6 +50,13 @@ describe('applyAndPull', () => {
     const r = await push(db, [item('a', { title: 'edited', updatedAt: at(1) })]);
     expect(pulled(r, 'a')[0]).toMatchObject({ title: 'edited', fetchedTitle: 'Fetched', titleFetch: 'ok', titleFetchAttempts: 1 });
   });
+  it('a stale device push keeps the inbox a title fetch cleared (R17)', async () => {
+    const db = await testDb();
+    await push(db, [item('a', { inbox: 'Link chưa có mô tả' })]);
+    await db.query(`update items set fetched_title = 'Fetched', title_fetch = 'ok', inbox = '' where id = 'a'`);
+    const r = await push(db, [item('a', { inbox: 'Link chưa có mô tả', note: 'edited', updatedAt: at(1) })]);
+    expect(pulled(r, 'a')[0]).toMatchObject({ inbox: '', note: 'edited' });
+  });
   it('a delete propagates as a row', async () => {
     const db = await testDb();
     const a = await push(db, [item('a')]);

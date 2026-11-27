@@ -44,7 +44,8 @@ export function extractTitle(html: string, host: string): string | null {
   raw ??= /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
   if (!raw) return null;
   const site = bare(host.replace(/^www\./, '').replace(/\.[^.]+$/, ''));
-  let t = decode(raw).replace(/\s+/g, ' ').trim();
+  // cap before stripping: each pass of the loop below is O(length), one pass per separator
+  let t = decode(raw.slice(0, 1000)).replace(/\s+/g, ' ').trim();
   for (let m; (m = /^(.+?)\s+([|\-–—])\s+([^|\-–—]+)$/.exec(t)) && (m[2] === '|' || bare(m[3]).includes(site));) t = m[1].trim();
   return t && bare(t) !== bare(host.replace(/^www\./, '')) && bare(t) !== site ? t.slice(0, 300) : null;
 }
