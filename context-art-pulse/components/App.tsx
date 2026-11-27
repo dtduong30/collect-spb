@@ -11,6 +11,7 @@ import Detail from './Detail';
 import Header from './Header';
 import Inbox from './Inbox';
 import QuickAdd from './QuickAdd';
+import RegisterSW from './RegisterSW';
 import ItemList from './ItemList';
 import TabBar, { type Tab } from './TabBar';
 import Nguoi from './Nguoi';
@@ -83,6 +84,7 @@ export default function App() {
 
   return (
     <>
+      <RegisterSW />
       <header>
         <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} onAdd={() => setAdding(true)} />
         <TabBar tab={tab} onTab={(t) => go(t)} />

@@ -12,5 +12,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   runtime: 'nodejs', // node:crypto for HMAC; stable in Next 15.5
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|sw.js|icons/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|sw.js|sw-manifest.js|icons/).*)'],
 };

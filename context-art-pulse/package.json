@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && tsx scripts/sw-manifest.ts",
     "test": "vitest run",
     "migrate": "tsx scripts/migrate.ts",
     "import": "tsx scripts/import.ts"

@@ -53,7 +53,13 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** Debounced (1 s) background sync; offline failures are fine, the outbox keeps the rows. */
 export function scheduleSync() {
   clearTimeout(timer);
-  timer = setTimeout(() => { syncNow().catch(() => {}); }, 1000);
+  timer = setTimeout(() => { syncNow().catch(retryInBackground); }, 1000);
+}
+
+/** After a failed sync, ask for Background Sync (Android Chrome); sw.js then tells the page to run syncNow. */
+function retryInBackground() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return;
+  navigator.serviceWorker.ready.then((r) => (r as any).sync?.register('sync')).catch(() => {});
 }
 
 /** Sync on open, visibilitychange, focus, online and every 3 minutes while visible. Returns a cleanup fn. */
