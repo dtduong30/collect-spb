@@ -95,3 +95,13 @@ h3.sec button{background:none;border:0;color:var(--mu);font-size:14px;min-height
 .tri .acts{margin-top:20px}
 kbd{font:11px ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--mu)}
 .bar{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin:10px 0 20px}.bar i{display:block;height:100%;background:var(--green)}
+
+/* Thêm nhanh: the FAB is position:fixed outside the header (no backdrop-filter on any ancestor) */
+.fab{display:none}
+.modal>.qa{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(640px,100%);max-height:90vh;overflow:auto}
+.qa .hd{display:flex;justify-content:space-between;align-items:center}.qa .x{margin:-8px -8px 0 0}
+.prev{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:12px;align-items:flex-start}
+.prev .chip{flex:none}
+@media (max-width:899px){
+  .fab{display:block;position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:35;width:58px;height:58px;border-radius:50%;font-size:30px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+}

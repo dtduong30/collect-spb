@@ -3,6 +3,8 @@ import { key } from './fold';
 
 export const personId = (name: string) => 'p_' + key(name);
 export const tagId = (name: string) => 't_' + key(name);
+export const siteId = (k: string) => 's_' + k;
+export const collectionId = (name: string) => 'c_' + key(name);
 
 const trigrams = (s: string) => { const x = '  ' + key(s) + ' '; const g = new Set<string>(); for (let i = 0; i < x.length - 2; i++) g.add(x.slice(i, i + 3)); return g; };
 /** Trigram Dice similarity on folded keys. */

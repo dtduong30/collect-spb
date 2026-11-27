@@ -3,11 +3,8 @@ import { createHash } from 'node:crypto';
 import { key } from './fold';
 import { canonUrl, inboxReason, itemKey, parseLine, siteOf, tagGroup, PERF_THREADS, type Draft, type RawLine } from './parse';
 import type { Collection, Item, Person, Site, Tag } from './types';
-import { personId, suggestPairs, tagId, type Suggestion } from './names';
-export { personId, similar, suggestPairs, tagId, type Suggestion } from './names';
-
-export const siteId = (k: string) => 's_' + k;
-export const collectionId = (name: string) => 'c_' + key(name);
+import { collectionId, personId, siteId, suggestPairs, tagId, type Suggestion } from './names';
+export { collectionId, personId, siteId, similar, suggestPairs, tagId, type Suggestion } from './names';
 
 const B32 = '0123456789abcdefghjkmnpqrstvwxyz'; // Crockford
 /** Imported ids: i_ + 26 base32 chars of sha256(itemKey), so a re-import hits the same rows. */

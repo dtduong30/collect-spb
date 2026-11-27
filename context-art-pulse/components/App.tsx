@@ -10,6 +10,7 @@ import type { Collection, Person, Site, Tag } from '@/lib/types';
 import Detail from './Detail';
 import Header from './Header';
 import Inbox from './Inbox';
+import QuickAdd from './QuickAdd';
 import ItemList from './ItemList';
 import TabBar, { type Tab } from './TabBar';
 import Nguoi from './Nguoi';
@@ -32,6 +33,7 @@ export default function App() {
   const [siteId, setSiteId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const qRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => startSyncTriggers(), []);
@@ -42,6 +44,7 @@ export default function App() {
       touch();
       const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
       if (e.key === '/' && !typing) { e.preventDefault(); qRef.current?.focus(); }
+      if (e.key === 'n' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setAdding(true); }
       if (e.key === 'Escape' && !typing) setSelId(null);
     };
     addEventListener('pointerdown', touch);
@@ -81,7 +84,7 @@ export default function App() {
   return (
     <>
       <header>
-        <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} />
+        <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} onAdd={() => setAdding(true)} />
         <TabBar tab={tab} onTab={(t) => go(t)} />
       </header>
       <div className="wrap">
@@ -116,6 +119,8 @@ export default function App() {
           </aside>
         )}
       </div>
+      <button type="button" className="addb fab" aria-label="Thêm" onClick={() => setAdding(true)}>+</button>
+      {adding && <QuickAdd items={items} sites={ctx.sites} adult={m.mode === 'adult'} onClose={() => setAdding(false)} onOpen={setSelId} />}
     </>
   );
 }

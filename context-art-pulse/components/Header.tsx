@@ -9,9 +9,9 @@ const onOnline = (f: () => void) => {
   return () => { removeEventListener('online', f); removeEventListener('offline', f); };
 };
 
-type Props = { q: string; setQ: (q: string) => void; qRef: RefObject<HTMLInputElement | null>; adult: boolean };
+type Props = { q: string; setQ: (q: string) => void; qRef: RefObject<HTMLInputElement | null>; adult: boolean; onAdd: () => void };
 
-export default function Header({ q, setQ, qRef, adult }: Props) {
+export default function Header({ q, setQ, qRef, adult, onAdd }: Props) {
   const pending = useLiveQuery(pendingCount, [], 0);
   const rejected = useLiveQuery(rejectedRows, [], []);
   const online = useSyncExternalStore(onOnline, () => navigator.onLine, () => true);
@@ -24,8 +24,7 @@ export default function Header({ q, setQ, qRef, adult }: Props) {
       <span className="brand">art<b>·</b>pulse</span>
       <input ref={qRef} type="search" className="q" placeholder="Tìm mọi thứ… ( / )" aria-label="Tìm" autoComplete="off"
         value={q} onChange={(e) => setQ(e.target.value)} />
-      {/* Quick add is Task 13. */}
-      <button type="button" className="addb" disabled aria-label="Thêm" title="Thêm (sắp có)">+</button>
+      <button type="button" className="addb" aria-label="Thêm" title="Thêm ( n )" onClick={onAdd}>+</button>
       <button type="button" className={'mode' + (adult ? ' on' : '')} onClick={() => (adult ? lock() : setAsk(true))}>{adult ? '18+ 🔓' : 'SFW'}</button>
       <button type="button" className={'sync' + (synced ? '' : ' off')} title={tip} aria-label={tip} onClick={() => { syncNow().catch(() => {}); }}><i /></button>
       {ask && <Unlock onClose={() => setAsk(false)} />}
