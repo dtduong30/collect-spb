@@ -22,8 +22,10 @@ export default function Filters({ base, tags, f, setF }: { base: Item[]; tags: T
       </button>
     );
   };
-  const label = (k: keyof F, v: string) => (k === 'kind' ? `${ICON[v as keyof typeof ICON]} ${KIND_NAME[v as keyof typeof KIND_NAME]}` : k === 'tags' ? tags.find((t) => t.id === v)?.name ?? v : v);
-  const active = (['status', 'kind', 'tags'] as const).flatMap((k) => f[k].map((v) => ({ k, v })));
+  const tagName = (v: string) => tags.find((t) => t.id === v && !t.deletedAt && !t.mergedInto)?.name;
+  const label = (k: keyof F, v: string) => (k === 'kind' ? `${ICON[v as keyof typeof ICON]} ${KIND_NAME[v as keyof typeof KIND_NAME]}` : k === 'tags' ? tagName(v)! : v);
+  // a tag that is no longer live (deleted/merged) gets no chip rather than a raw id
+  const active = (['status', 'kind', 'tags'] as const).flatMap((k) => f[k].filter((v) => k !== 'tags' || tagName(v)).map((v) => ({ k, v })));
   return (
     <>
       <div className="chips">

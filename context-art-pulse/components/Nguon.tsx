@@ -26,7 +26,7 @@ export default function Nguon({ items, ctx, siteId, onSite, adult, vaultOpen, se
         <button type="button" className="back" onClick={() => onSite('')}>← Nguồn</button>
         <h2 style={{ margin: '0 0 4px' }}>{s?.name ?? siteId}</h2>
         {s && s.domains.length > 0 && <div className="mu" style={{ fontSize: 14 }}>{s.domains.join(', ')}</div>}
-        <ItemList items={siteItems(items, siteId)} {...list} empty="Chưa có mục nào." />
+        <ItemList key={siteId} /* "xem thêm" count resets per site */ items={siteItems(items, siteId)} {...list} empty="Chưa có mục nào." />
       </div>
     );
   }

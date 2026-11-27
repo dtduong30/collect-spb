@@ -111,7 +111,7 @@ export default function App() {
               )}
             </div>
           ) : tab === 'xem' ? (
-            <Xem items={vis} tags={tags} {...list} />
+            <Xem key={m.mode} /* filters reset on mode change: no 18+ tag chip survives into SFW */ items={vis} tags={tags} {...list} />
           ) : tab === 'nguoi' ? (
             <Nguoi items={vis} personId={pPage} onPerson={openPerson} adult={m.mode === 'adult'} {...list} />
           ) : tab === 'nguon' ? (

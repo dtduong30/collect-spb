@@ -30,8 +30,9 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   const [flip, setFlip] = useState<Set<string>>(new Set()); // pairs whose winner the author swapped
   const [tagText, setTagText] = useState('');
   const [err, setErr] = useState('');
-  const [undo, setUndo] = useState<{ text: string; ids: string[]; snap: ReturnType<typeof snapshotTriage> } | null>(null);
+  const [undo, setUndo] = useState<{ ids: string[]; snap: ReturnType<typeof snapshotTriage> } | null>(null);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(t); }, [undo]);
+  const [undoText, setUndoText] = useState(''); // outlives `undo` so the bar fades out with its text
 
   const remaining = groups.reduce((n, g) => n + g.items.filter((i) => !done.has(i.id)).length, 0);
   const bar = (rest: number) => <div className="bar" role="progressbar" aria-valuenow={done.size} aria-valuemax={done.size + rest}><i style={{ width: `${done.size + rest ? (100 * done.size) / (done.size + rest) : 0}%` }} /></div>;
@@ -63,13 +64,18 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   const bulk = (its: Item[], verb: string, fn: (i: Item) => Item) => {
     const snap = snapshotTriage(its), ids = its.map((i) => i.id);
     setUndo(null);
-    return apply(ids, fn).then((ok) => { if (ok) setUndo({ text: `${verb} ${ids.length} mục`, ids, snap }); });
+    return apply(ids, fn).then((ok) => { if (ok) { const text = `${verb} ${ids.length} mục`; setUndo({ ids, snap }); setUndoText(text); } });
   };
-  const undoNow = () => undo && run(async () => {
-    await updateMany('items', undo.ids, restoreTriage(undo.snap));
-    setDone((d) => { const n = new Set(d); undo.ids.forEach((id) => n.delete(id)); return n; });
+  // cleared before the write so a second tap does nothing; a failed restore brings the bar back
+  const undoNow = () => {
+    const u = undo;
+    if (!u) return;
     setUndo(null);
-  });
+    return run(async () => {
+      await updateMany('items', u.ids, restoreTriage(u.snap));
+      setDone((d) => { const n = new Set(d); u.ids.forEach((id) => n.delete(id)); return n; });
+    }).then((ok) => { if (!ok) setUndo(u); });
+  };
 
   const merge = (s: Suggestion) => run(() => mergeStored(s.kind, s.a, s.b));
 
@@ -152,7 +158,8 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
       <div className="mu">{remaining} mục chờ · đã xử lý {done.size}</div>
       {bar(remaining)}
       {err && <p className="err" role="alert">{err}</p>}
-      {undo && <div className="undo fade" role="status">{undo.text} · <button type="button" className="btn" onClick={undoNow}>Hoàn tác</button></div>}
+      {/* always mounted: the live region announces, and the bar fades out with its last text */}
+      <div className={undo ? 'undo on' : 'undo'} role="status" aria-hidden={!undo}>{undoText} · <button type="button" className="btn" tabIndex={undo ? 0 : -1} onClick={undoNow}>Hoàn tác</button></div>
       {sugs.length > 0 && (
         <>
           <h3 className="sec"><span>Gộp trùng? · {sugs.length}</span></h3>
