@@ -10,3 +10,4 @@
 - [cmd] DevTools scripts: distool/{dump-tabs,dump-discord,setup-cinematic}.js (setup DRY_RUN default true). Prototype ref: docs/superpowers/specs/art-pulse-prototype/ (extract.py builds raw/data.js).
 - [trap] Discord user API: /guilds/:id/threads/active is bot-only (403); find RestAPI by probing /users/@me, intl Proxy module fakes get/post/del.
 - [ruling] collect-spb GitHub repo is PUBLIC; author chose to commit context-art-pulse/raw/ anyway (2026-11-25). Still never commit tokens/.env.
+- [infra] art-pulse DB: Neon (own account, Singapore), 2 branches. Vercel Development/.env.local → `dev`; Production (Secret) → `production`, touched only from Plan Task 18. Preview: set to `dev` when Git is connected.

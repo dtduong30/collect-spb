@@ -39,10 +39,10 @@ Answer the prompts: set up → yes; scope → your personal account; link to exi
 ### 1.6 Add `DATABASE_URL` to Vercel
 - **Explain:** The CLI prompts for the value, so the secret never ends up in your shell history. Mark it sensitive if asked.
 ```zsh
-vercel env add DATABASE_URL --environment production    # type: Secret
-vercel env add DATABASE_URL --environment development   # type: Config (a Secret can't be pulled in 1.7)
+vercel env add DATABASE_URL --environment production    # type: Secret, Neon branch `production`
+vercel env add DATABASE_URL --environment development   # type: Config, Neon branch `dev` (a Secret can't be pulled in 1.7)
 ```
-Paste the pooled string from 1.2 at each prompt. To fix a wrong type: `vercel env rm DATABASE_URL --environment <env>`, then add it again.
+Use **two Neon branches**: production gets the pooled string of the production branch, and development gets the pooled string of the `dev` branch. Local `migrate` / `import --apply` / sync then only ever write to `dev`. The production branch is touched only from Plan Task 18 (go-live). To fix a wrong type: `vercel env rm DATABASE_URL --environment <env>`, then add it again.
 - **Verify:** `vercel env ls` shows Production as Secret and Development as Config.
 
 ### 1.7 Pull env vars for local development
@@ -54,4 +54,4 @@ vercel env pull .env.local
 ### 1.8 Done
 The real connection test is Plan Task 1 (`npx tsx scripts/migrate.ts` creates the tables). Then the Neon dashboard → **Tables** shows `items`, `people`, and the rest.
 
-Later (Plan Task 18): the remaining env vars (`APP_PASSWORD_HASH`, `SESSION_SECRET`, `CRON_SECRET`, Discord), the function region `sin1`, the Git connection, import, and backfill.
+Later (Plan Task 18): give **Preview** the `dev` branch string when Git is connected (otherwise preview deploys have no database); the remaining env vars (`APP_PASSWORD_HASH`, `SESSION_SECRET`, `CRON_SECRET`, Discord), the function region `sin1`, the Git connection, import, and backfill.
