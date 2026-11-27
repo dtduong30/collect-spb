@@ -83,3 +83,15 @@ h3.sec button{background:none;border:0;color:var(--mu);font-size:14px;min-height
 .card{display:flex;flex-direction:column;gap:2px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--s1);text-align:left}
 .card:hover{border-color:var(--mu)}
 .card .meta{font-size:14px;color:var(--mu)}
+
+/* Hộp thư */
+.ibox{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.ibox .hd{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.ibox summary{min-height:44px;display:flex;align-items:center;color:var(--mu);font-size:14px;cursor:pointer}
+.tri{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:680px}
+.tri h2{margin:10px 0;font-size:24px;word-break:break-word}
+.tri pre{white-space:pre-wrap;word-break:break-all;background:var(--bg);border-radius:8px;padding:10px;font-size:13px;color:var(--mu);margin:10px 0}
+.tri .acts{margin-top:20px}
+kbd{font:11px ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--mu)}
+.bar{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin:10px 0 20px}.bar i{display:block;height:100%;background:var(--green)}

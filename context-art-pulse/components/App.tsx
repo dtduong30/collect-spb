@@ -9,6 +9,7 @@ import { startSyncTriggers } from '@/lib/sync-client';
 import type { Collection, Person, Site, Tag } from '@/lib/types';
 import Detail from './Detail';
 import Header from './Header';
+import Inbox from './Inbox';
 import ItemList from './ItemList';
 import TabBar, { type Tab } from './TabBar';
 import Nguoi from './Nguoi';
@@ -17,8 +18,6 @@ import Xem from './Xem';
 
 export type Ctx = { people: Map<string, Person>; tags: Map<string, Tag>; sites: Map<string, Site>; collections: Map<string, Collection> };
 
-// Tasks 11–12 replace these.
-const LATER = 'Hộp thư: sắp có.';
 const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
 
 export default function App() {
@@ -108,7 +107,7 @@ export default function App() {
           ) : tab === 'nguon' ? (
             <Nguon items={vis} siteId={sPage}onSite={(id) => go('nguon', null, id)} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
           ) : (
-            <p className="empty">{LATER}</p>
+            <Inbox items={items} vis={vis} people={people} tags={tags} ctx={ctx} />
           )}
         </main>
         {sel && (

@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { key } from './fold';
 import { canonUrl, inboxReason, itemKey, parseLine, siteOf, tagGroup, PERF_THREADS, type Draft, type RawLine } from './parse';
 import type { Collection, Item, Person, Site, Tag } from './types';
+import { personId, suggestPairs, tagId, type Suggestion } from './names';
+export { personId, similar, suggestPairs, tagId, type Suggestion } from './names';
 
-export const personId = (name: string) => 'p_' + key(name);
-export const tagId = (name: string) => 't_' + key(name);
 export const siteId = (k: string) => 's_' + k;
 export const collectionId = (name: string) => 'c_' + key(name);
 
@@ -22,14 +22,6 @@ function importId(k: string): string {
   return 'i_' + out;
 }
 
-const trigrams = (s: string) => { const x = '  ' + key(s) + ' '; const g = new Set<string>(); for (let i = 0; i < x.length - 2; i++) g.add(x.slice(i, i + 3)); return g; };
-/** Trigram Dice similarity on folded keys. */
-export function similar(a: string, b: string): number {
-  const A = trigrams(a), B = trigrams(b);
-  let n = 0;
-  for (const g of A) if (B.has(g)) n++;
-  return (2 * n) / (A.size + B.size);
-}
 
 type Named = { id: string; name: string; spellings: Set<string> };
 const nonAscii = /[^\x00-\x7f]/;
@@ -43,7 +35,6 @@ function bump(map: Map<string, Named>, idOf: (n: string) => string, name: string
   return id;
 }
 
-export type Suggestion = { kind: 'person' | 'tag'; a: string; b: string; score: number };
 export type BuildResult = {
   items: Item[]; people: Person[]; tags: Tag[]; sites: Site[]; collections: Collection[]; suggestions: Suggestion[];
   stats: { lines: number; items: number; merged: number; inbox: Record<string, number>; people: number; tags: number; sites: number };
@@ -113,16 +104,7 @@ export function build(raw: RawLine[], now: Date): BuildResult {
   const named = <T>(map: Map<string, Named>, extra: (n: Named) => T) =>
     [...map.values()].map((n) => ({ id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null, updatedAt, deletedAt: null, seq: 0, ...extra(n) }));
 
-  const suggestions: Suggestion[] = [];
-  for (const [kind, map] of [['person', people], ['tag', tags]] as const) {
-    const xs = [...map.values()];
-    for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
-      const A = key(xs[i].name), B = key(xs[j].name);
-      if (A.includes(B) || B.includes(A)) continue; // "đít to" ⊂ "đít to vú to" is a combo, not a typo
-      const score = similar(xs[i].name, xs[j].name);
-      if (score >= 0.72) suggestions.push({ kind, a: xs[i].id, b: xs[j].id, score });
-    }
-  }
+  const suggestions = [...suggestPairs('person', [...people.values()]), ...suggestPairs('tag', [...tags.values()])];
 
   const inbox: Record<string, number> = {};
   for (const it of items) if (it.inbox) inbox[it.inbox] = (inbox[it.inbox] || 0) + 1;
