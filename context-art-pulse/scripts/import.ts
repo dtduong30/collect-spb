@@ -1,5 +1,5 @@
 // One-time importer (spec §6.6). Dry-run by default: writes raw/import-report.json and prints stats.
-// Usage: npx tsx scripts/import.ts [--apply] [--raw ../raw]    (--apply needs DATABASE_URL)
+// Usage: npx tsx scripts/import.ts [--apply [--titles]] [--raw ../raw]    (--apply needs DATABASE_URL)
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,6 +7,7 @@ import { build } from '../lib/build';
 import { neonDb, type Db } from '../lib/db';
 import { readRaw } from '../lib/rawlines';
 import { insertNewRows } from '../lib/insert-new-rows';
+import { fetchTitles, safeUrl } from '../lib/title-fetch';
 
 export async function runImport({ raw, db, now = new Date() }: { raw: string; db?: Db; now?: Date }) {
   const r = build(readRaw(raw), now);
@@ -36,6 +37,16 @@ export async function runImport({ raw, db, now = new Date() }: { raw: string; db
   return report;
 }
 
+/** Title-fetch sweeps of 50 until no candidate is left (failed ones drop out after 3 attempts). */
+export async function importTitles(db: Db, fetcher?: typeof fetch, resolve?: Parameters<typeof safeUrl>[1]) {
+  const total = { ok: 0, failed: 0, blocked: 0 };
+  for (;;) {
+    const r = await fetchTitles(db, 'sweep', 50, fetcher, resolve);
+    if (!r.ok && !r.failed && !r.blocked) return total;
+    total.ok += r.ok; total.failed += r.failed; total.blocked += r.blocked;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
@@ -46,6 +57,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     db = neonDb(process.env.DATABASE_URL);
   }
   const report = await runImport({ raw, db });
+  if (db && args.includes('--titles')) {
+    const t = await importTitles(db);
+    console.log(`titles: ${t.ok} items got a title (fetch attempts: ${t.failed} failed, ${t.blocked} blocked)`);
+  } else if (args.includes('--titles')) console.log('--titles needs --apply: skipped');
   await db?.close?.();
   writeFileSync(join(raw, 'import-report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report.stats, null, 2));

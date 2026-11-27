@@ -1,6 +1,7 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { after, NextResponse, type NextRequest } from 'next/server';
 import { neonDb } from '@/lib/db';
 import { applyAndPull, parseSyncBody } from '@/lib/sync-server';
+import { fetchTitles } from '@/lib/title-fetch';
 
 // Auth: middleware.ts (session cookie). Body { cursor, changes: [{ table, row }] } (spec §6.4).
 export async function POST(req: NextRequest) {
@@ -8,9 +9,17 @@ export async function POST(req: NextRequest) {
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'DATABASE_URL is not set' }, { status: 500 });
   const db = neonDb(process.env.DATABASE_URL);
+  let r;
   try {
-    return NextResponse.json(await applyAndPull(db, parsed.body));
-  } finally {
+    r = await applyAndPull(db, parsed.body);
+  } catch (e) {
     await db.close?.();
+    throw e;
   }
+  const created = r.created.slice(0, 10);
+  // after the response: title fetch for new items (spec §6.7 b); db stays open until it ends
+  after(async () => {
+    try { if (created.length) await fetchTitles(db, created, 10); } finally { await db.close?.(); }
+  });
+  return NextResponse.json(r);
 }

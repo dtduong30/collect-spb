@@ -18,13 +18,16 @@ function columns(table: Table, row: Row): [string[], unknown[]] {
   return [cols, cols.map((c) => sql[c])];
 }
 
+// written only by lib/title-fetch.ts (R11): a device row may insert them but never overwrite them
+const SERVER_OWNED = ['fetched_title', 'title_fetch', 'title_fetch_attempts'];
+
 /** LWW upsert: written when incoming updated_at >= stored (tie keeps incoming). Returns 'inserted' | 'updated' | 'ignored'. */
 // ponytail: trusts the device clock, so a device whose clock runs ahead wins every later edit until real time passes it
 // (single user, accepted in §6.4). Upgrade: clamp incoming updated_at to least(updated_at, server now()) before comparing.
 async function write(q: Q, table: Table, row: Row, override: Record<string, unknown> = {}) {
   const [cols, vals] = columns(table, row);
   for (const [k, v] of Object.entries(override)) { const i = cols.indexOf(k); if (i < 0) { cols.push(k); vals.push(v); } else vals[i] = v; }
-  const set = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ');
+  const set = cols.filter((c) => c !== 'id' && !SERVER_OWNED.includes(c)).map((c) => `${c} = excluded.${c}`).join(', ');
   const r = await q.query<{ inserted: boolean }>(
     `insert into ${table} (${cols.join(', ')}, seq) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}, nextval('change_seq'))
      on conflict (id) do update set ${set}, seq = nextval('change_seq') where excluded.updated_at >= ${table}.updated_at

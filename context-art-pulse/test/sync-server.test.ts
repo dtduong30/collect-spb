@@ -43,6 +43,13 @@ describe('applyAndPull', () => {
     const r = await push(db, [item('a', { title: 'correct clock, later edit', updatedAt: at(10) })]);
     expect(pulled(r, 'a')[0]).toMatchObject({ title: 'clock ahead', updatedAt: at(24 * 60) });
   });
+  it('a device update never overwrites the server-owned title fetch columns (R11)', async () => {
+    const db = await testDb();
+    await push(db, [item('a', { fetchedTitle: 'from device', titleFetch: 'pending', titleFetchAttempts: 2 })]);
+    await db.query(`update items set fetched_title = 'Fetched', title_fetch = 'ok', title_fetch_attempts = 1 where id = 'a'`);
+    const r = await push(db, [item('a', { title: 'edited', updatedAt: at(1) })]);
+    expect(pulled(r, 'a')[0]).toMatchObject({ title: 'edited', fetchedTitle: 'Fetched', titleFetch: 'ok', titleFetchAttempts: 1 });
+  });
   it('a delete propagates as a row', async () => {
     const db = await testDb();
     const a = await push(db, [item('a')]);
