@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/local';
 import * as mode from '@/lib/mode';
-import { buildIndex, search } from '@/lib/search';
+import { lazySearch } from '@/lib/search';
 import { personPageOk, sitePageOk } from '@/lib/selectors';
 import { startSyncTriggers } from '@/lib/sync-client';
 import type { Collection, Person, Site, Tag } from '@/lib/types';
@@ -59,12 +59,16 @@ export default function App() {
     };
   }, []);
 
-  const ctx: Ctx = useMemo(() => ({ people: byId(people), tags: byId(tags), sites: byId(sites), collections: byId(collections) }), [people, tags, sites, collections]);
+  // Maps memoized one by one so a sites-only change keeps the search index's inputs identical.
+  const peopleM = useMemo(() => byId(people), [people]);
+  const tagsM = useMemo(() => byId(tags), [tags]);
+  const collectionsM = useMemo(() => byId(collections), [collections]);
+  const sitesM = useMemo(() => byId(sites), [sites]);
+  const ctx: Ctx = useMemo(() => ({ people: peopleM, tags: tagsM, sites: sitesM, collections: collectionsM }), [peopleM, tagsM, sitesM, collectionsM]);
   // `m` in deps: visible() reads the mode, so lists and search re-run when it changes.
   const vis = useMemo(() => items.filter(mode.visible), [items, m]);
-  // ponytail: full rebuild on any change (~1k items, a few ms); switch to updateIndex if typing lags.
-  const ix = useMemo(() => buildIndex(items, ctx), [items, ctx]);
-  const results = useMemo(() => (q.trim() ? search(ix, q, mode.visible) : null), [ix, q, m]);
+  const runSearch = useMemo(() => lazySearch(), []); // index is built on the first non-empty query, never at launch
+  const results = useMemo(() => runSearch(items, ctx, q, mode.visible), [runSearch, items, ctx, q, m]);
 
   // Locking (or a sync deleting the row) closes a detail that is no longer visible.
   // A person/site page that is no longer visible (locked to SFW, row deleted) falls back to the list and is cleared.

@@ -12,7 +12,8 @@ const names = <T extends { name: string; aliases: string[] }>(m: Map<string, T>,
 const codeText = (c: string | null) => (c ? `${c} ${(c.match(/\d+/g) ?? []).join(' ')}` : '');
 
 const opts = {
-  tokenize: (s: string) => s.split(/[\s\p{P}\p{S}]+/u).filter(Boolean), // splits FC2-PPV-3692007 into fc2, ppv, 3692007
+  // splits FC2-PPV-3692007 into fc, 2, ppv, 3692007; letter<->digit boundaries too, so abc925 = abc 925 (query and index share this)
+  tokenize: (s: string) => s.split(/[\s\p{P}\p{S}]+|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u).filter(Boolean),
   processTerm: (t: string) => fold(t),
 };
 
@@ -44,14 +45,6 @@ export function buildIndex(items: Item[], ctx: Ctx): Index {
   return ix;
 }
 
-export function updateIndex(ix: Index, item: Item): void {
-  if (ix.items.has(item.id)) ix.ms.discard(item.id);
-  ix.items.delete(item.id);
-  if (item.deletedAt) return;
-  ix.ms.add(item);
-  ix.items.set(item.id, item);
-}
-
 const fuzzy = (term: string) => (term.length > 4 ? 0.2 : false);
 
 export function search(ix: Index, q: string, visible: (it: Item) => boolean): { people: Person[]; watch: Item[]; source: Item[] } {
@@ -76,4 +69,17 @@ export function search(ix: Index, q: string, visible: (it: Item) => boolean): { 
     out.people = [...seen].map((id) => ix.ctx.people.get(id)!).filter(Boolean);
   }
   return out;
+}
+
+type Results = ReturnType<typeof search>;
+
+/** Builds the index only for a non-empty query; reuses it until items/people/tags/collections change (sites are not an input). */
+export function lazySearch(build: (items: Item[], ctx: Ctx) => Index = buildIndex) {
+  let ix: Index | null = null, last: unknown[] = [];
+  return (items: Item[], ctx: Ctx, q: string, visible: (it: Item) => boolean): Results | null => {
+    if (!q.trim()) return null;
+    const deps = [items, ctx.people, ctx.tags, ctx.collections];
+    if (!ix || deps.some((d, i) => d !== last[i])) { ix = build(items, ctx); last = deps; }
+    return search(ix, q, visible);
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildIndex, updateIndex, search } from '../lib/search';
+import { buildIndex, search, lazySearch } from '../lib/search';
 import type { Item, Person, Tag, Collection } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -56,15 +56,26 @@ describe('search', () => {
     const ix = buildIndex([item('a', { people: ['p1'] })], ctx([p]));
     expect(search(ix, 'malkova', all).people).toEqual([]);
   });
-  it('updateIndex replaces, and drops a deleted item', () => {
-    const ix = buildIndex([item('a', { title: 'old' })], ctx());
-    updateIndex(ix, item('a', { title: 'newer' }));
-    expect(search(ix, 'old', all).watch).toEqual([]);
-    expect(search(ix, 'newer', all).watch).toHaveLength(1);
-    updateIndex(ix, item('a', { title: 'newer', deletedAt: '2026-02-01T00:00:00.000Z' }));
-    expect(search(ix, 'newer', all).watch).toEqual([]);
-    updateIndex(ix, item('z', { title: 'fresh' }));
-    expect(search(ix, 'fresh', all).watch).toHaveLength(1);
+  it('abc925, abc 925 and ABC-925 all hit ABC-925', () => {
+    const ix = buildIndex([item('a', { code: 'ABC-925' }), item('b')], ctx());
+    for (const q of ['abc925', 'abc 925', 'ABC-925']) expect(search(ix, q, all).watch.map((x) => x.id)).toEqual(['a']);
+  });
+  it('index side splits too: code stored as abc925 is found by abc 925', () => {
+    const ix = buildIndex([item('a', { title: 'abc925 clip' })], ctx());
+    expect(search(ix, 'abc 925', all).watch).toHaveLength(1);
+  });
+  it('lazySearch builds nothing for an empty query, and reuses the index while inputs are unchanged', () => {
+    let builds = 0;
+    const run = lazySearch((i, c) => { builds++; return buildIndex(i, c); });
+    const items = [item('a', { title: 'hello' })], c = ctx();
+    expect(run(items, c, '', all)).toBeNull();
+    expect(run(items, c, '   ', all)).toBeNull();
+    expect(builds).toBe(0);
+    expect(run(items, c, 'hel', all)?.watch).toHaveLength(1);
+    expect(run(items, c, 'hell', all)?.watch).toHaveLength(1);
+    expect(builds).toBe(1);
+    run([item('a', { title: 'hello' })], c, 'hel', all);
+    expect(builds).toBe(2);
   });
   it('5,000 items: median of 20 queries < 50 ms (spec AC7), each with hits', () => {
     const words = ['alpha', 'bravo', 'cinder', 'dorsal', 'ember', 'fathom', 'gantry', 'harbor', 'ivory', 'jostle'];
