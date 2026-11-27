@@ -5,8 +5,11 @@ import type { Item, Person, Site, Tag } from './types';
 /** Display title: the fetched title when the server found one. */
 export const titleOf = (it: Item) => it.fetchedTitle || it.title;
 
-/** Library = watch items that are live, kept, out of the inbox and not secret (secrets live only in the 🔒 vault). */
-export const library = (items: Item[]) => items.filter((i) => i.type === 'watch' && !i.deletedAt && !i.archived && !i.inbox && !i.secret);
+/** Rule R8: deleted items appear nowhere; secret items only in the vault; archived ones are left out of counts and lists. */
+export const live = (i: Item) => !i.deletedAt && !i.secret && !i.archived;
+
+/** Library = live watch items out of the inbox (secrets live only in the 🔒 vault). */
+export const library = (items: Item[]) => items.filter((i) => live(i) && i.type === 'watch' && !i.inbox);
 
 export type Drafts = { note?: string; progress?: string };
 /** Detail edit: the current stored row + unsaved text drafts + the change, so back-to-back saves never revert each other. */
@@ -25,8 +28,8 @@ export function sortItems(items: Item[], by: 'new' | 'az'): Item[] {
   return [...items].sort((a, b) => b.addedAt.localeCompare(a.addedAt) || b.id.localeCompare(a.id));
 }
 
-// ponytail: `now` is part of the agreed signature but unused; "Mới thêm" is plain addedAt order.
-export function homeSections(items: Item[], _now: number): { doing: Item[]; next: Item[]; recent: Item[] } {
+/** "Mới thêm" is plain addedAt order. */
+export function homeSections(items: Item[]): { doing: Item[]; next: Item[]; recent: Item[] } {
   const lib = sortItems(library(items), 'new');
   return {
     doing: lib.filter((i) => i.status === 'Đang xem').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5),
@@ -45,9 +48,7 @@ export function tagFacets(items: Item[], tags: Tag[], group: string, limit = 5):
   return { top: all.slice(0, limit), more: Math.max(0, all.length - limit) };
 }
 
-// People, sources and the vault. Callers pass items already filtered by mode.visible (`vis`).
-// Rule R8: deleted items appear nowhere; secret items only in the vault; archived ones are left out of counts and lists.
-const live = (i: Item) => !i.deletedAt && !i.secret && !i.archived;
+// People, sources and the vault. Callers pass items already filtered by mode.visible (`vis`); `live` is R8 above.
 
 /** Synthetic site for a person's items with no site. */
 export const NO_SITE: Site = { id: '', name: 'Khác', domains: [], folder: false, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 };

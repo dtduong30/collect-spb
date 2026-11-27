@@ -45,7 +45,7 @@ export default function QuickAdd({ items, sites, adult, onClose, onOpen }: Props
   };
 
   return (
-    <div className="modal fade" onClick={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className="modal fade" onClick={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="qa" role="dialog" aria-label="Thêm nhanh">
         <div className="hd"><b style={{ fontSize: 19 }}>Thêm</b><button type="button" className="x" aria-label="Đóng" onClick={onClose}>×</button></div>
         <div className="mu" style={{ fontSize: 14, margin: '6px 0 12px' }}>Mỗi dòng 1 mục: <code>link - tên, mô tả</code> · <code>SSIS-698</code> · tên phim · tên người</div>

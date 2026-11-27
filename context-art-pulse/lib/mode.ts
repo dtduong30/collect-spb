@@ -1,6 +1,6 @@
 // SFW default + 18+ lock. In-memory only: a reload is always sfw. PIN/credential live in Dexie meta (local gate, not encryption).
 import { db } from './local';
-import type { Item, Person, Site } from './types';
+import type { Item, Person } from './types';
 
 export type ModeState = { mode: 'sfw' | 'adult'; vaultOpen: boolean };
 const IDLE_MS = 5 * 60_000;
@@ -91,8 +91,4 @@ export const visible = (it: Item) =>
 export function visiblePeople(people: Person[], items: Item[]): Person[] {
   const ids = new Set(items.filter(visible).flatMap((i) => i.people));
   return people.filter((p) => !p.mergedInto && !p.deletedAt && ids.has(p.id));
-}
-export function visibleSites(sites: Site[], items: Item[]): Site[] {
-  const ids = new Set(items.filter(visible).map((i) => i.siteId));
-  return sites.filter((s) => !s.deletedAt && ids.has(s.id));
 }

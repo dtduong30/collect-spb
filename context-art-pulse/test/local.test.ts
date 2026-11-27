@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, pendingCount, rejectedRows, write } from '../lib/local';
+import { db, pendingCount, rejectedRows, update, write } from '../lib/local';
 import { syncNow } from '../lib/sync-client';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
@@ -28,6 +28,16 @@ describe('local store + sync client', () => {
   it('write stamps updatedAt', async () => {
     await write('items', item('a'));
     expect((await db.items.get('a'))!.updatedAt).toMatch(/^\d{4}-/);
+  });
+
+  it('update reads, changes, stamps and queues in one go; missing row or undefined fn result writes nothing', async () => {
+    await db.items.put(item('a', { title: 'old', note: 'keep' }));
+    const r = await update('items', 'a', (cur) => ({ ...cur, title: 'new' }));
+    expect(r).toMatchObject({ title: 'new', note: 'keep', updatedAt: expect.stringMatching(/^\d{4}-/) });
+    expect(await db.items.get('a')).toEqual(r);
+    expect(await update('items', 'nope', (cur) => cur)).toBeUndefined();
+    expect(await update('items', 'a', () => undefined)).toBeUndefined();
+    expect((await db.outbox.toArray()).map((e) => e.id)).toEqual(['a']);
   });
 
   it('a pulled row overwrites local unless the outbox holds a newer entry', async () => {

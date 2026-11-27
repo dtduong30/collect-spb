@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { checkIdle, getSnapshot, lock, setPin, subscribe, touch, unlockWithPin, unlockWithPlatformAuth, visible, visiblePeople, visibleSites, openVault } from '../lib/mode';
+import { checkIdle, getSnapshot, lock, setPin, subscribe, touch, unlockWithPin, unlockWithPlatformAuth, visible, visiblePeople, openVault } from '../lib/mode';
 
 const it_ = (id: string, o: Record<string, unknown> = {}) => ({ id, people: [], siteId: null, nsfw: false, secret: false, deletedAt: null, ...o }) as any;
 
@@ -43,7 +43,6 @@ describe('mode', () => {
     const people = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }, { id: 'p2', mergedInto: 'x' }] as any;
     expect(visiblePeople(people.slice(0, 3), items).map((p) => p.id)).toEqual(['p2']);
     expect(visiblePeople([people[3]], items)).toEqual([]);
-    expect(visibleSites([{ id: 's1' }, { id: 's2' }, { id: 's2', deletedAt: 'x' }] as any, items).map((s) => s.id)).toEqual(['s2']);
   });
   it('lock closes nsfw detail', async () => {
     await unlockWithPin('1234');

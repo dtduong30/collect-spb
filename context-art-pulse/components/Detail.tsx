@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { db, write } from '@/lib/local';
+import { update } from '@/lib/local';
 import { applyEdit, type Drafts } from '@/lib/selectors';
 import { fold } from '@/lib/fold';
 import type { Item } from '@/lib/types';
@@ -34,9 +34,7 @@ export default function Detail({ item: it, ctx, onClose, onPerson, onSite }: Pro
   const save = async (c: Partial<Item> = {}) => {
     const drafts = dirty.current;
     try {
-      const cur = await db.items.get(it.id);
-      if (!cur) return;
-      await write('items', applyEdit(cur, drafts, c));
+      await update('items', it.id, (cur) => applyEdit(cur, drafts, c));
       if (dirty.current === drafts) dirty.current = {};
       setErr('');
     } catch { setErr('Không lưu được, thử lại.'); }

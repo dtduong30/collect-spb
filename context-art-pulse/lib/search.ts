@@ -37,7 +37,7 @@ export function buildIndex(items: Item[], ctx: Ctx): Index {
     ms, items: new Map(), ctx,
     people: new MiniSearch<Person>({ fields: ['name', 'aliasText'], extractField: (p, f) => (f === 'id' ? p.id : f === 'name' ? p.name : p.aliases.join(' ')), ...opts }),
   };
-  const live = items.filter((i) => !i.deletedAt);
+  const live = items.filter((i) => !i.deletedAt); // not selectors.live: secret/archived stay searchable, `visible` filters per query
   ms.addAll(live);
   for (const i of live) ix.items.set(i.id, i);
   ix.people.addAll([...ctx.people.values()].filter((p) => !p.deletedAt && !p.mergedInto));

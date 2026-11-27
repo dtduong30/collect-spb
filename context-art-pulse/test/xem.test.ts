@@ -23,7 +23,7 @@ describe('homeSections', () => {
       ...Array.from({ length: 6 }, () => item({ status: 'Sẽ xem' })),
       ...Array.from({ length: 3 }, () => item({ status: 'Đã xem' })),
     ];
-    const h = homeSections(items, NOW);
+    const h = homeSections(items);
     expect(h.doing).toHaveLength(5);
     expect(h.next).toHaveLength(5);
     expect(h.recent).toHaveLength(5);
@@ -37,13 +37,13 @@ describe('homeSections', () => {
       item({ inbox: 'mơ hồ', status: 'Sẽ xem' }), item({ archived: true, status: 'Sẽ xem' }),
       item({ deletedAt: 'x', status: 'Sẽ xem' }), item({ type: 'source', kind: 'site' }),
     ];
-    const h = homeSections(items, NOW);
+    const h = homeSections(items);
     expect([...h.doing, ...h.next, ...h.recent]).toEqual([]);
   });
 
   it('never shows secret items, even with the vault open', () => {
     const items = [item({ secret: true, status: 'Sẽ xem' }), item({ secret: true, status: 'Đang xem' })];
-    const h = homeSections(items, NOW);
+    const h = homeSections(items);
     expect([...h.doing, ...h.next, ...h.recent, ...library(items)]).toEqual([]);
   });
 });

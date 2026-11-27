@@ -13,7 +13,7 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
   const [f, setF] = useState<F>(NO_FILTER);
   const [sort, setSort] = useState<'new' | 'az'>('new');
   const lib = useMemo(() => library(items), [items]);
-  const h = useMemo(() => homeSections(items, Date.now()), [items]);
+  const h = useMemo(() => homeSections(items), [items]);
   const list = { ctx, selId, onSelect };
   const openAll = (status?: string) => { setF(status ? { ...NO_FILTER, status: [status] } : NO_FILTER); setAll(true); scrollTo(0, 0); };
 

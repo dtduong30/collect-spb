@@ -29,6 +29,23 @@ export async function write<K extends Table>(table: K, row: RowOf[K]): Promise<v
   scheduleSync();
 }
 
+/** Fresh read + change + write in one rw transaction, so a sync pull can't land between the read and the write.
+ *  Returns the stored row, or undefined when the row is missing or `fn` returns undefined (nothing written). */
+export async function update<K extends Table>(table: K, id: string, fn: (cur: RowOf[K]) => RowOf[K] | undefined): Promise<RowOf[K] | undefined> {
+  const t = db.table<RowOf[K], string>(table);
+  const r = await db.transaction('rw', t, db.outbox, async () => {
+    const cur = await t.get(id);
+    const next = cur && fn(cur);
+    if (!next) return undefined;
+    const row = { ...next, updatedAt: new Date().toISOString() };
+    await t.put(row);
+    await db.outbox.add({ table, id: row.id });
+    return row;
+  });
+  if (r) scheduleSync();
+  return r;
+}
+
 /** Outbox size; wrap in useLiveQuery(pendingCount) for the header dot. */
 export const pendingCount = () => db.outbox.count();
 
