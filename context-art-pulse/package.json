@@ -7,22 +7,27 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && tsx scripts/sw-manifest.ts",
     "test": "vitest run",
     "migrate": "tsx scripts/migrate.ts",
     "import": "tsx scripts/import.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^4.4.0",
+    "minisearch": "^7.2.0",
     "next": "^15.5.29",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "ulid": "^3.0.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "fake-indexeddb": "^6.2.8",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

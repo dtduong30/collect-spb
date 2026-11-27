@@ -1,0 +1,118 @@
+// Quick add (spec §6.9): typed lines → live preview → Dexie rows. Client-safe (no build.ts: it pulls node:crypto).
+import { ulid } from 'ulid';
+import { db, update, write } from './local';
+import { personId, resolve, siteId, tagId } from './names';
+import { canonUrl, inboxReason, itemKey, normCode, parseLine, siteOf, tagGroup, type Draft, type Kind } from './parse';
+import type { Item, Site } from './types';
+
+export type Dest = 'Xem' | 'Nguồn' | 'Người mới' | 'Hộp thư' | 'Đã có';
+export type PreviewLine = { draft: Draft; dest: Dest; reason?: string; existingId?: string; nsfwBySite: boolean };
+export type QuickCtx = {
+  mode: 'sfw' | 'adult'; watchLater: boolean; adult18: boolean;
+  existing: Map<string, Item>; // by itemKey, see existingMap
+  sites: Map<string, Site>; // by site id
+  kinds?: Map<string, Kind>; // kind picked in the preview, by trimmed line
+};
+
+/** Live items keyed the way itemKey keys a draft (mirror domains and tracking params fold via canonUrl). */
+export const existingMap = (items: Item[]) =>
+  new Map(items.filter((i) => !i.deletedAt).map((i) => [itemKey({ url: i.url ?? '', code: i.code ?? '', kind: i.kind, title: i.title } as Draft), i]));
+
+const CYCLE: Kind[] = ['video', 'film', 'code', 'query', 'person'];
+const isSource = (k: Kind) => k === 'site' || k === 'folder';
+
+/** nsfw, status and destination for a draft whose kind is settled. */
+function finish(d: Draft, ctx: QuickCtx): PreviewLine {
+  const site = d.url ? ctx.sites.get(siteId(siteOf(d.url).key)) : undefined;
+  const nsfwBySite = !!site?.nsfw && !site.deletedAt;
+  d.nsfw = nsfwBySite || (ctx.mode === 'adult' && ctx.adult18);
+  if (ctx.watchLater && !isSource(d.kind) && d.kind !== 'person') d.status ||= 'Sẽ xem';
+  const line = { draft: d, nsfwBySite };
+  if (d.kind === 'person') return { ...line, dest: 'Người mới' };
+  const ex = ctx.existing.get(itemKey(d));
+  if (ex) return { ...line, dest: 'Đã có', existingId: ex.id };
+  const reason = d.url ? inboxReason(d) : ''; // typed text is intentional, never inbox noise
+  if (reason) return { ...line, dest: 'Hộp thư', reason };
+  return { ...line, dest: isSource(d.kind) ? 'Nguồn' : 'Xem' };
+}
+
+function withKind(l: PreviewLine, kind: Kind, ctx: QuickCtx): PreviewLine {
+  const d: Draft = { ...l.draft, kind, people: [...l.draft.people] };
+  if (kind === 'code') d.code ||= normCode(d.title.trim());
+  if (kind === 'person' && !d.people.length) d.people.push(d.title.trim());
+  return finish(d, ctx);
+}
+
+export function preview(text: string, ctx: QuickCtx): PreviewLine[] {
+  const ts = new Date().toISOString();
+  // a line with no letter or digit (blank, `-`, `-----`, `•`) is a separator, not an item
+  return text.split('\n').map((t) => t.trim()).filter((t) => /[\p{L}\p{N}]/u.test(t)).map((t) => {
+    // src 'app' + nsfw picks the text-only kind: film in SFW, query in 18+ (R3)
+    const l = finish(parseLine({ src: 'app', grp: 'Thêm nhanh', nsfw: ctx.mode === 'adult', tags: [], t, ts }), ctx);
+    const k = ctx.kinds?.get(t);
+    return k && k !== l.draft.kind ? withKind(l, k, ctx) : l;
+  });
+}
+
+/** A tap on the kind: video → film → code → query → person → video. */
+export const cycleKind = (l: PreviewLine, ctx: QuickCtx): PreviewLine =>
+  withKind(l, CYCLE[(CYCLE.indexOf(l.draft.kind) + 1) % CYCLE.length], ctx);
+
+/** Person/Tag rows for these names (existing rows are left alone; merged ones resolve to the live end of the chain). Returns ids. */
+async function ensure(table: 'people' | 'tags', names: string[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const name of names) {
+    const id = (table === 'people' ? personId : tagId)(name);
+    if (id.length < 3) continue; // nothing left after folding
+    const end = await resolve((x) => db[table].get(x), id);
+    if (end) { ids.push(end.id); continue; }
+    const cur = await db[table].get(id);
+    // ponytail: a name merged into a deleted row is dropped rather than resurrect the loser
+    if (cur?.mergedInto) continue;
+    const row = { id, name, aliases: cur?.aliases ?? [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 };
+    await (table === 'people' ? write('people', row) : write('tags', { ...row, grp: tagGroup(name) }));
+    ids.push(id);
+  }
+  return [...new Set(ids)];
+}
+
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+
+/** Saves the preview. Returns the ids of new items; "Đã có" lines (and repeats within the paste) only merge into the stored row. */
+export async function commit(lines: PreviewLine[]): Promise<string[]> {
+  const made: string[] = [];
+  const byKey = new Map<string, string>();
+  const now = new Date().toISOString();
+  for (const { draft: d, dest, reason, existingId } of lines) {
+    if (dest === 'Người mới') { await ensure('people', d.people.slice(0, 1)); continue; }
+    const people = await ensure('people', d.people);
+    const tags = await ensure('tags', d.tags);
+    const k = itemKey(d);
+    // fresh read: the caller's copy can be a render behind
+    const merged = await update('items', byKey.get(k) ?? existingId ?? '', (cur) =>
+      cur.deletedAt ? undefined : { ...cur, sources: [...cur.sources, ...d.sources], people: union(cur.people, people), tags: union(cur.tags, tags) });
+    if (merged) continue;
+    let sid: string | null = null;
+    if (d.url) {
+      const s = siteOf(d.url);
+      sid = siteId(s.key);
+      const site = await db.sites.get(sid);
+      // never nsfw from here: a sticky site flag would force every later add on it NSFW (set by the importer or a site edit only)
+      if (!site || site.deletedAt) await write('sites', { id: sid, name: s.name, domains: s.domain ? [s.domain] : [], folder: s.folder, nsfw: false, updatedAt: '', deletedAt: null, seq: 0 });
+      else if (s.domain && !site.domains.includes(s.domain)) await write('sites', { ...site, domains: [...site.domains, s.domain] });
+    }
+    const id = ulid();
+    await write('items', {
+      id, type: isSource(d.kind) ? 'source' : 'watch', kind: d.kind as Item['kind'],
+      title: d.title, url: d.url || null, urlCanon: d.url ? canonUrl(d.url) : null, code: d.code || null,
+      people, tags, siteId: sid, collectionId: null,
+      status: d.status || null, progress: d.progress || null, note: d.note || null,
+      nsfw: d.nsfw, secret: d.secret, inbox: dest === 'Hộp thư' ? reason ?? '' : '', archived: false,
+      fetchedTitle: null, titleFetch: null, titleFetchAttempts: 0, postToDiscord: !d.secret,
+      sources: d.sources, addedAt: now, updatedAt: '', deletedAt: null, seq: 0,
+    });
+    byKey.set(k, id);
+    made.push(id);
+  }
+  return made;
+}
