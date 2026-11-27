@@ -46,6 +46,11 @@ export async function update<K extends Table>(table: K, id: string, fn: (cur: Ro
   return r;
 }
 
+/** `update` over many ids inside one rw transaction (nested update() calls join it): one live-query notification, all-or-nothing. */
+export async function updateMany<K extends Table>(table: K, ids: string[], fn: (cur: RowOf[K]) => RowOf[K] | undefined): Promise<void> {
+  await db.transaction('rw', db.table(table), db.outbox, async () => { for (const id of ids) await update(table, id, fn); });
+}
+
 /** Outbox size; wrap in useLiveQuery(pendingCount) for the header dot. */
 export const pendingCount = () => db.outbox.count();
 

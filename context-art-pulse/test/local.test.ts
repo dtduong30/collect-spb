@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { db, pendingCount, rejectedRows, update, write } from '../lib/local';
+import { db, pendingCount, rejectedRows, update, updateMany, write } from '../lib/local';
 import { syncNow } from '../lib/sync-client';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
@@ -11,10 +11,28 @@ const ok = (o: object = {}) => reply({ cursor: 1, changes: [], more: false, crea
 
 beforeEach(async () => { await Promise.all([db.items, db.outbox, db.meta].map((t) => t.clear())); });
 
+describe('updateMany', () => {
+  it('N items -> N row changes + N outbox entries, one items-table notification', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => 'm' + i);
+    for (const id of ids) await db.items.put(item(id));
+    await db.outbox.clear();
+    let ticks = 0;
+    const sub = (await import('dexie')).liveQuery(() => db.items.toArray()).subscribe(() => ticks++);
+    await new Promise((r) => setTimeout(r, 50));
+    ticks = 0;
+    await updateMany('items', [...ids, 'missing'], (i) => ({ ...i, status: 'Đã xem' }));
+    await new Promise((r) => setTimeout(r, 50));
+    sub.unsubscribe();
+    expect((await db.items.toArray()).filter((i) => i.status === 'Đã xem' && i.updatedAt).length).toBe(20);
+    expect((await db.outbox.toArray()).map((o) => o.id).sort()).toEqual([...ids].sort());
+    expect(ticks).toBe(1);
+  });
+});
+
 describe('local store + sync client', () => {
   it('5 offline writes are pending until syncNow clears them', async () => {
     for (const id of ['a', 'b', 'c']) await write('items', item(id));
-    await write('items', item('a', { status: 'done' }));
+    await write('items', item('a', { status: 'Đã xem' }));
     await write('items', item('b', { archived: true }));
     expect(await pendingCount()).toBe(5);
     const sent: any[] = [];

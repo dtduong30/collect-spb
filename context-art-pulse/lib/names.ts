@@ -18,23 +18,24 @@ export async function resolve<T extends Mergeable>(get: (id: string) => T | unde
   return undefined;
 }
 
-const trigrams = (s: string) => { const x = '  ' + key(s) + ' '; const g = new Set<string>(); for (let i = 0; i < x.length - 2; i++) g.add(x.slice(i, i + 3)); return g; };
-/** Trigram Dice similarity on folded keys. */
-export function similar(a: string, b: string): number {
-  const A = trigrams(a), B = trigrams(b);
+const trigrams = (k: string) => { const x = '  ' + k + ' '; const g = new Set<string>(); for (let i = 0; i < x.length - 2; i++) g.add(x.slice(i, i + 3)); return g; };
+const dice = (A: Set<string>, B: Set<string>) => {
   let n = 0;
   for (const g of A) if (B.has(g)) n++;
   return (2 * n) / (A.size + B.size);
-}
+};
+/** Trigram Dice similarity on folded keys. */
+export const similar = (a: string, b: string) => dice(trigrams(key(a)), trigrams(key(b)));
 
 export type Suggestion = { kind: 'person' | 'tag'; a: string; b: string; score: number };
 /** Merge candidates: pairs with trigram similarity ≥ 0.72; a name containing the other is a combo, not a typo. */
 export function suggestPairs(kind: Suggestion['kind'], rows: { id: string; name: string }[]): Suggestion[] {
   const out: Suggestion[] = [];
+  const keys = rows.map((r) => key(r.name)), grams = keys.map(trigrams); // once per row, not per pair
   for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
-    const A = key(rows[i].name), B = key(rows[j].name);
+    const A = keys[i], B = keys[j];
     if (A.includes(B) || B.includes(A)) continue; // "đít to" ⊂ "đít to vú to" is a combo, not a typo
-    const score = similar(rows[i].name, rows[j].name);
+    const score = dice(grams[i], grams[j]);
     if (score >= 0.72) out.push({ kind, a: rows[i].id, b: rows[j].id, score });
   }
   return out;

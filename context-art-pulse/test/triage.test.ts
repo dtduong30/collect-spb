@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { suggestPairs } from '../lib/build';
 import { db } from '../lib/local';
-import { resolve } from '../lib/names';
+import { key } from '../lib/fold';
+import { resolve, similar } from '../lib/names';
 import { addTag, addTagStored, archive, inboxGroups, keep, markPerson, markPersonStored, mergeEntities, mergeStored } from '../lib/triage';
 import type { Item, Person, Tag } from '../lib/types';
 
@@ -111,6 +112,19 @@ describe('suggestPairs', () => {
     const s = suggestPairs('person', rows);
     expect(s.map((x) => [x.a, x.b])).toEqual([['a', 'b']]);
     expect(s[0].score).toBeGreaterThanOrEqual(0.72);
+  });
+  it('output identical to the per-pair reference implementation', () => {
+    const names = ['Lia Varkova', 'Lia Varcova', 'Mia Kalhifa', 'Mia Khalifa', 'Zed', 'đít to', 'đít to vú to', 'Anna Lee', 'Ana Lee', 'Tori Black', 'Tory Black', 'Ana Lea'];
+    const rows = names.map((name, i) => ({ id: 'r' + i, name }));
+    const ref: any[] = [];
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+      const A = key(rows[i].name), B = key(rows[j].name);
+      if (A.includes(B) || B.includes(A)) continue;
+      const score = similar(rows[i].name, rows[j].name);
+      if (score >= 0.72) ref.push({ kind: 'tag', a: rows[i].id, b: rows[j].id, score });
+    }
+    expect(ref.length).toBeGreaterThanOrEqual(2);
+    expect(suggestPairs('tag', rows)).toEqual(ref);
   });
 });
 

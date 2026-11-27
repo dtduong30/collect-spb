@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { suggestPairs, tagId, type Suggestion } from '@/lib/names';
-import { update } from '@/lib/local';
+import { updateMany } from '@/lib/local';
 import { visiblePeople } from '@/lib/mode';
 import { addTagStored, archive, inboxGroups, keep, markPersonStored, mergeStored } from '@/lib/triage';
 import type { Item, Person, Tag } from '@/lib/types';
@@ -15,6 +15,8 @@ const HELP: Record<string, string> = {
   'Link chưa có mô tả': 'Chỉ có link, không tên, không tag.',
 };
 
+const pairKey = (s: Suggestion) => s.kind + [s.a, s.b].sort().join();
+
 type Props = { items: Item[]; vis: Item[]; people: Person[]; tags: Tag[]; ctx: Ctx };
 
 // `items` = all rows (people suggestions use mode.visiblePeople on them); `vis` = mode-visible items.
@@ -25,30 +27,35 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   const [done, setDone] = useState<Set<string>>(new Set());
   const [skipped, setSkipped] = useState<string[]>([]);
   const [nope, setNope] = useState<Set<string>>(new Set());
+  const [flip, setFlip] = useState<Set<string>>(new Set()); // pairs whose winner the author swapped
   const [tagText, setTagText] = useState('');
   const [err, setErr] = useState('');
 
   const remaining = groups.reduce((n, g) => n + g.items.filter((i) => !done.has(i.id)).length, 0);
   const bar = (rest: number) => <div className="bar" role="progressbar" aria-valuenow={done.size} aria-valuemax={done.size + rest}><i style={{ width: `${done.size + rest ? (100 * done.size) / (done.size + rest) : 0}%` }} /></div>;
 
+  // Pair scan (O(n²)) depends on people/tags only, so item edits never redo it; visibility + use counts are cheap passes below.
+  const pairs = useMemo(() => [
+    ...suggestPairs('person', people.filter((p) => !p.mergedInto && !p.deletedAt)),
+    ...suggestPairs('tag', tags.filter((t) => !t.deletedAt && !t.mergedInto)),
+  ], [people, tags]);
   // Merge suggestions only among people/tags of visible items (an NSFW name never shows in SFW).
   const sugs = useMemo(() => {
     const use = new Map<string, number>();
     for (const i of items) for (const id of [...i.people, ...i.tags]) use.set(id, (use.get(id) ?? 0) + 1);
-    const visTags = new Set(vis.flatMap((i) => i.tags));
-    const liveTags = tags.filter((t) => !t.deletedAt && !t.mergedInto && visTags.has(t.id));
-    // ponytail: O(n²) pairs over a few hundred names; bucket by trigram if it ever lags.
-    return [...suggestPairs('person', visiblePeople(people, items)), ...suggestPairs('tag', liveTags)]
-      .filter((s) => !nope.has(s.a + s.b))
-      // winner = the more used name (tie: first); shown "loser → winner"
-      .map((s) => ((use.get(s.b) ?? 0) > (use.get(s.a) ?? 0) ? { ...s, a: s.b, b: s.a } : s));
-  }, [items, vis, people, tags, nope]);
+    const shown = new Set([...visiblePeople(people, items).map((p) => p.id), ...vis.flatMap((i) => i.tags)]);
+    return pairs
+      .filter((s) => shown.has(s.a) && shown.has(s.b) && !nope.has(s.a + s.b))
+      // winner = the more used name (tie: first); shown "loser → winner"; ⇄ flips it
+      .map((s) => ((use.get(s.b) ?? 0) > (use.get(s.a) ?? 0) ? { ...s, a: s.b, b: s.a } : s))
+      .map((s) => (flip.has(pairKey(s)) ? { ...s, a: s.b, b: s.a } : s));
+  }, [pairs, items, vis, people, nope, flip]);
 
   const run = async (f: () => Promise<void>) => { try { await f(); setErr(''); } catch { setErr('Không lưu được, thử lại.'); } };
   // update() changes the stored row so a triage write never reverts a newer edit.
   const apply = (ids: string[], fn: (i: Item) => Item) => run(async () => {
     setDone((d) => new Set([...d, ...ids]));
-    for (const id of ids) await update('items', id, fn);
+    await updateMany('items', ids, fn);
   });
 
   const merge = (s: Suggestion) => run(() => mergeStored(s.kind, s.a, s.b));
@@ -140,6 +147,7 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
               <div className="hd">
                 <span>{s.kind === 'person' ? 'Người' : 'Tag'}: <b>{nameOf(s, s.b)}</b> → <b>{nameOf(s, s.a)}</b> <span className="dim">(giống {Math.round(s.score * 100)}%)</span></span>
                 <span className="acts">
+                  <button type="button" className="btn" aria-label="Đổi chiều gộp" title="Đổi chiều gộp" onClick={() => setFlip((f) => { const n = new Set(f), k = pairKey(s); n.delete(k) || n.add(k); return n; })}>⇄</button>
                   <button type="button" className="btn pri" onClick={() => merge(s)}>Gộp</button>
                   <button type="button" className="btn" onClick={() => setNope((n) => new Set(n).add(s.a + s.b).add(s.b + s.a))}>Không</button>
                 </span>
