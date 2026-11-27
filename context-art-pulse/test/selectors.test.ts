@@ -38,6 +38,11 @@ describe('personGroups', () => {
     const items = [item({ people: ['p'], secret: true }), item({ people: ['p'], deletedAt: 'x' }), item({ people: ['p'], archived: true })];
     expect(personGroups(items, 'p', sites)).toEqual([]);
   });
+  it('puts items of a deleted site under Khác', () => {
+    const m = new Map([site('a', { deletedAt: 'x' }), site('b')].map((s) => [s.id, s]));
+    const g = personGroups([item({ id: 'd', people: ['p'], siteId: 'a' }), item({ id: 'k', people: ['p'], siteId: 'b' })], 'p', m);
+    expect(g.map((x) => [x.site.id, x.items.map((i) => i.id)]).sort()).toEqual([['', ['d']], ['b', ['k']]]);
+  });
   it('keeps inbox items', () => {
     expect(personGroups([item({ people: ['p'], siteId: 'a', inbox: 'Cần bạn quyết' })], 'p', sites)[0].items).toHaveLength(1);
   });
@@ -94,12 +99,24 @@ describe('person/site pages close when no longer visible', () => {
     const items = [item({ people: ['p'], siteId: 's', nsfw: true })];
     lock();
     const vis = items.filter(visible);
-    expect(personPageOk(vis, 'p')).toBe(false);
-    expect(sitePageOk(vis, 's')).toBe(false);
-    expect(personPageOk(items, 'p')).toBe(true);
-    expect(sitePageOk(items, 's')).toBe(true);
-    expect(personPageOk(items, null)).toBe(false);
-    expect(personPageOk([item({ people: ['p'], deletedAt: 'x' })], 'p')).toBe(false);
+    const P = new Map([['p', person('p')]]);
+    const S = new Map([['s', site('s')]]);
+    expect(personPageOk(vis, 'p', P)).toBe(false);
+    expect(sitePageOk(vis, 's', S)).toBe(false);
+    expect(personPageOk(items, 'p', P)).toBe(true);
+    expect(sitePageOk(items, 's', S)).toBe(true);
+    expect(personPageOk(items, null, P)).toBe(false);
+    expect(personPageOk([item({ people: ['p'], deletedAt: 'x' })], 'p', P)).toBe(false);
+  });
+  it('deleted or merged person and deleted site pages are not ok even with visible items', () => {
+    const items = [item({ people: ['p'], siteId: 's' })];
+    const P = (o: Partial<Person>) => new Map([['p', { ...person('p'), ...o }]]);
+    expect(personPageOk(items, 'p', P({}))).toBe(true);
+    expect(personPageOk(items, 'p', P({ deletedAt: 'x' }))).toBe(false);
+    expect(personPageOk(items, 'p', P({ mergedInto: 'q' }))).toBe(false);
+    expect(personPageOk(items, 'p', new Map())).toBe(false);
+    expect(sitePageOk(items, 's', new Map([['s', site('s', { deletedAt: 'x' })]]))).toBe(false);
+    expect(sitePageOk(items, 's', new Map())).toBe(false);
   });
 });
 

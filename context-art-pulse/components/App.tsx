@@ -63,8 +63,8 @@ export default function App() {
 
   // Locking (or a sync deleting the row) closes a detail that is no longer visible.
   // A person/site page that is no longer visible (locked to SFW, row deleted) falls back to the list and is cleared.
-  const pPage = personPageOk(vis, personId) ? personId : null;
-  const sPage = sitePageOk(vis, siteId) ? siteId : null;
+  const pPage = personPageOk(vis, personId, ctx.people) ? personId : null;
+  const sPage = sitePageOk(vis, siteId, ctx.sites) ? siteId : null;
   useEffect(() => { if (personId && !pPage) setPersonId(null); if (siteId && !sPage) setSiteId(null); }, [personId, pPage, siteId, sPage]);
   const sel = selId ? vis.find((i) => i.id === selId) : undefined;
   useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
@@ -103,9 +103,9 @@ export default function App() {
           ) : tab === 'xem' ? (
             <Xem items={vis} tags={tags} {...list} />
           ) : tab === 'nguoi' ? (
-            <Nguoi items={vis} personId={pPage}onPerson={(id) => go('nguoi', id)} {...list} />
+            <Nguoi items={vis} personId={pPage} onPerson={openPerson} {...list} />
           ) : tab === 'nguon' ? (
-            <Nguon items={vis} siteId={sPage}onSite={(id) => go('nguon', null, id)} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
+            <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
           ) : (
             <Inbox items={items} vis={vis} people={people} tags={tags} ctx={ctx} />
           )}

@@ -1,6 +1,6 @@
-// Pure list selectors for the Xem space. Callers pass items already filtered by mode.visible.
+// Pure list selectors for the Xem, Người, Nguồn and vault views. Callers pass items already filtered by mode.visible.
 import { fold } from './fold';
-import type { Collection, Item, Person, Site, Tag } from './types';
+import type { Item, Person, Site, Tag } from './types';
 
 /** Display title: the fetched title when the server found one. */
 export const titleOf = (it: Item) => it.fetchedTitle || it.title;
@@ -46,7 +46,7 @@ export function tagFacets(items: Item[], tags: Tag[], group: string, limit = 5):
 }
 
 // People, sources and the vault. Callers pass items already filtered by mode.visible (`vis`).
-// Rule R8: secret and deleted items appear only in the vault; archived ones are left out of counts and lists.
+// Rule R8: deleted items appear nowhere; secret items only in the vault; archived ones are left out of counts and lists.
 const live = (i: Item) => !i.deletedAt && !i.secret && !i.archived;
 
 /** Synthetic site for a person's items with no site. */
@@ -69,12 +69,12 @@ export function personSummary(items: Item[], people: Map<string, Person>): { per
     .sort((a, b) => b.n - a.n || fold(a.person.name).localeCompare(fold(b.person.name)));
 }
 
-/** A person's items grouped by site, watch items first inside a group, groups by count desc. Items without a site go to NO_SITE ("Khác"). */
+/** A person's items grouped by site, watch items first inside a group, groups by count desc. Items with no site, or a missing/deleted one, go to NO_SITE ("Khác"). */
 export function personGroups(items: Item[], personId: string, sites: Map<string, Site>): { site: Site; items: Item[] }[] {
   const mine = sortItems(items.filter((i) => live(i) && i.people.includes(personId)), 'new');
   const bySite = new Map<string, Item[]>();
   for (const i of [...mine.filter((i) => i.type === 'watch'), ...mine.filter((i) => i.type !== 'watch')]) {
-    const k = i.siteId && sites.has(i.siteId) ? i.siteId : '';
+    const k = i.siteId && sites.get(i.siteId) && !sites.get(i.siteId)!.deletedAt ? i.siteId : '';
     bySite.set(k, [...(bySite.get(k) ?? []), i]);
   }
   return [...bySite]
@@ -85,9 +85,15 @@ export function personGroups(items: Item[], personId: string, sites: Map<string,
 /** A site's live items, newest first (inbox items included, the list marks them ⏳). */
 export const siteItems = (items: Item[], siteId: string) => sortItems(items.filter((i) => live(i) && i.siteId === siteId), 'new');
 
-/** A person/site page may render only while one of its items is visible (`items` = mode-visible); else callers fall back to the list. */
-export const personPageOk = (items: Item[], id: string | null) => !!id && items.some((i) => live(i) && i.people.includes(id));
-export const sitePageOk = (items: Item[], id: string | null) => !!id && items.some((i) => live(i) && i.siteId === id);
+/** A person/site page may render only while the row is live (not deleted/merged) and one of its items is visible (`items` = mode-visible); else callers fall back to the list. */
+export const personPageOk = (items: Item[], id: string | null, people: Map<string, Person>) => {
+  const p = id ? people.get(id) : undefined;
+  return !!id && !!p && !p.deletedAt && !p.mergedInto && items.some((i) => live(i) && i.people.includes(id));
+};
+export const sitePageOk = (items: Item[], id: string | null, sites: Map<string, Site>) => {
+  const s = id ? sites.get(id) : undefined;
+  return !!id && !!s && !s.deletedAt && items.some((i) => live(i) && i.siteId === id);
+};
 
 /** Vault list: secret, non-deleted items, newest first. */
 export const vaultItems = (items: Item[]) => sortItems(items.filter((i) => i.secret && !i.deletedAt), 'new');
