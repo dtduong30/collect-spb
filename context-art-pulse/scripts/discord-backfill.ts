@@ -1,39 +1,62 @@
 // Usage: DATABASE_URL=... DISCORD_BOT_TOKEN=... DISCORD_CHANNELS=... npx tsx scripts/discord-backfill.ts [--apply]   (dry-run by default)
-// One post per non-secret site in 🔍sites / 🔞sites-nsfw, the site's links as messages (spec §6.8, AC 10).
+// One post per site and channel in 🔍sites / 🔞sites-nsfw, the site's source links as messages (spec §6.8, AC 10).
 // Resumable and idempotent: site_posts / discord_posts rows are written right after each post / message, and skipped on the next run.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { neonDb, type Db } from '../lib/db';
-import { discordFromEnv, type DiscordApi } from '../lib/discord';
-import { slowed, upsert } from '../lib/discord-queue';
-import { fromSql } from '../lib/types';
+import { discordFromEnv, route, type DiscordApi } from '../lib/discord';
+import { slowed, upsert, withDrainLock } from '../lib/discord-queue';
+import { fromSql, type Item } from '../lib/types';
 
-const LIVE = `i.deleted_at is null and not i.secret and not i.archived`;
+const SITES = ['🔍sites', '🔞sites-nsfw'];
 
-// ponytail: no drain lock; a queue drain posting a link of the same site meanwhile could double it. Run it once, when the queue is quiet.
-export async function backfill(db: Db, api: DiscordApi | null, { apply, channels = {}, sleep }: { apply: boolean; channels?: Record<string, string>; sleep?: (ms: number) => Promise<void> }) {
-  const sites = await db.query<{ id: string; nsfw: boolean; links: number; posted: boolean }>(
-    `select s.id, s.nsfw, count(*)::int as links, exists (select 1 from site_posts p where p.site_id = s.id) as posted
-     from sites s join items i on i.site_id = s.id where s.deleted_at is null and ${LIVE} group by s.id, s.nsfw order by s.id`);
-  const planned = sites.map((s) => ({ siteId: s.id, channel: s.nsfw ? '🔞sites-nsfw' : '🔍sites', links: s.links }));
-  let created = 0;
-  if (!apply) return { planned, created };
+/**
+ * Messages = exactly the items route() sends to a site post (R20), one post per (site, channel) (R23).
+ * Posted items get post_to_discord = true so later edits go through the queue (R21). Runs under the drain lock (R22).
+ */
+export async function backfill(db: Db, api: DiscordApi | null, { apply, channels, sleep }: { apply: boolean; channels?: Record<string, string>; sleep?: (ms: number) => Promise<void> }) {
+  channels ??= Object.fromEntries(SITES.map((n) => [n, n])); // dry run without DISCORD_CHANNELS: names stand in for ids
+  const nameOf = new Map(SITES.map((n) => [channels[n], n]));
+  // ponytail: empty person/tag maps, route() reads them only for non-source items, which the SQL already leaves out
+  const ctx = { channels, personThreads: new Map(), tags: new Map() };
+  // read under the lock on apply, so a drain that ran just before cannot leave a stale todo list
+  const scan = async () => {
+    const rows = await db.query(
+      `select i.*, exists (select 1 from discord_posts d where d.item_id = i.id) as posted from items i join sites s on s.id = i.site_id
+       where i.type = 'source' and s.deleted_at is null and i.deleted_at is null and not i.secret and not i.archived
+       order by i.site_id, i.added_at, i.id`);
+    const groups = new Map<string, { siteId: string; channelId: string; links: number; todo: Item[] }>();
+    for (const row of rows) {
+      const it = fromSql('items', row);
+      const r = route(it, ctx);
+      if (r?.kind !== 'sitePost') continue;
+      const k = it.siteId + ' ' + r.channelId;
+      const g = groups.get(k) ?? groups.set(k, { siteId: it.siteId!, channelId: r.channelId, links: 0, todo: [] }).get(k)!;
+      g.links++;
+      if (!row.posted) g.todo.push(it);
+    }
+    return { groups, planned: [...groups.values()].map((g) => ({ siteId: g.siteId, channel: nameOf.get(g.channelId)!, links: g.links })) };
+  };
+  if (!apply) return { planned: (await scan()).planned, created: 0 };
   if (!api) throw new Error('--apply needs DISCORD_BOT_TOKEN and DISCORD_CHANNELS');
   const slow = slowed(api, sleep);
-  for (const [k, s] of sites.entries()) {
-    const channelId = channels[planned[k].channel];
-    if (!channelId) throw new Error(`DISCORD_CHANNELS has no id for ${planned[k].channel}`);
-    const todo = await db.query(
-      `select i.* from items i where i.site_id = $1 and ${LIVE} and not exists (select 1 from discord_posts d where d.item_id = i.id)
-       order by i.added_at, i.id`, [s.id]);
-    if (todo.length && !s.posted) created++; // the first upsert creates the site post
-    for (const row of todo) {
-      // the queue's own upsert: same message text, site post on first use, discord_posts row (managed) after each message
-      await upsert(db, slow, fromSql('items', row), { kind: 'sitePost', channelId, tagNames: [] }, undefined, slow.forumTags);
-      created++;
+  const out = await withDrainLock(db, async () => {
+    const { groups, planned } = await scan();
+    const hasPost = new Set((await db.query(`select site_id, channel_id from site_posts`)).map((p) => p.site_id + ' ' + p.channel_id));
+    let n = 0;
+    for (const [k, g] of groups) {
+      if (g.todo.length && !hasPost.has(k)) n++; // the first upsert creates the site post
+      for (const it of g.todo) {
+        // the queue's own upsert: same message text, site post on first use, discord_posts row (managed) after each message
+        await upsert(db, slow, it, { kind: 'sitePost', channelId: g.channelId, tagNames: [] }, undefined, slow.forumTags);
+        await db.query(`update items set post_to_discord = true, seq = nextval('change_seq') where id = $1`, [it.id]); // updated_at kept (R12)
+        n++;
+      }
     }
-  }
-  return { planned, created };
+    return { planned, created: n };
+  });
+  if (!out) throw new Error('a Discord queue drain is running (drain lock taken): try again in a minute');
+  return out;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -44,7 +67,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     const { planned, created } = await backfill(db, d?.api ?? null, { apply, channels: d?.channels });
     for (const p of planned) console.log(`${p.siteId}\t${p.channel}\t${p.links} links`);
-    console.log(`${planned.length} sites, ${planned.reduce((n, p) => n + p.links, 0)} links ·`,
+    console.log(`${planned.length} site posts, ${planned.reduce((n, p) => n + p.links, 0)} links ·`,
       apply ? `created ${created} posts + messages` : 'dry-run: nothing posted (pass --apply)');
   } finally {
     await db.close?.();

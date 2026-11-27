@@ -34,18 +34,20 @@ const hash = (x: unknown) => createHash('sha1').update(JSON.stringify(x)).digest
 export const slowed = (api: DiscordApi, sleep = sleep1) =>
   Object.fromEntries(Object.entries(api).map(([k, f]) => [k, async (...a: unknown[]) => { await sleep(1000); return (f as (...x: unknown[]) => unknown)(...a); }])) as DiscordApi;
 
-const DRAIN_LOCK = 816_016; // arbitrary advisory lock key, used only here
+const DRAIN_LOCK = 816_016; // arbitrary advisory lock key, used only by withDrainLock
+
+/** Runs fn while holding the drain lock; null when another drain (or the backfill) holds it. */
+// the lock lives as long as this transaction; fn works through db so every save commits as it happens
+export const withDrainLock = <T>(db: Db, fn: () => Promise<T>) => db.transaction(async (tx) => {
+  const [{ ok }] = await tx.query<{ ok: boolean }>(`select pg_try_advisory_xact_lock(${DRAIN_LOCK}) as ok`);
+  return ok ? fn() : null;
+});
 
 /** Runs up to n jobs, 1 request per second. A job failing its 5th time stays in the queue with last_error. */
 // ponytail: one global lock so two drains never post the same job twice; a drain that finds it taken does nothing and its
 // jobs wait for the next sync or the cron. Ceiling: one drain at a time; per-job row locks if the queue ever needs parallel drains.
 export async function drain(db: Db, n: number, api: DiscordApi, channels: Record<string, string>, sleep = sleep1) {
-  // the lock lives as long as this transaction; the work goes through db so every save commits as it happens
-  const out = await db.transaction(async (tx) => {
-    const [{ ok }] = await tx.query<{ ok: boolean }>(`select pg_try_advisory_xact_lock(${DRAIN_LOCK}) as ok`);
-    return ok ? drainLocked(db, n, api, channels, sleep) : null;
-  });
-  return out ?? { done: 0, failed: 0 };
+  return (await withDrainLock(db, () => drainLocked(db, n, api, channels, sleep))) ?? { done: 0, failed: 0 };
 }
 
 async function drainLocked(db: Q, n: number, api: DiscordApi, channels: Record<string, string>, sleep: typeof sleep1) {
@@ -118,7 +120,7 @@ export async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: P
   const name = titleOf(it).slice(0, 100);
   const content = [titleOf(it), it.url, extra.length ? `Tags: ${extra.join(', ')}` : ''].filter(Boolean).join('\n').slice(0, 2000);
   let thread = r.threadId;
-  if (r.kind === 'sitePost') thread = (await db.query(`select thread_id from site_posts where site_id = $1`, [it.siteId]))[0]?.thread_id;
+  if (r.kind === 'sitePost') thread = (await db.query(`select thread_id from site_posts where site_id = $1 and channel_id = $2`, [it.siteId, r.channelId]))[0]?.thread_id;
   let h = hash([r.channelId, thread, name, content, tags]);
 
   const moved = post && (post.channel_id !== r.channelId || (r.kind === 'forumPost' ? !!post.message_id : post.thread_id !== thread));
@@ -135,10 +137,10 @@ export async function upsert(db: Q, api: DiscordApi, it: Item, r: Route, post: P
   }
   if (r.kind === 'forumPost') return void (await save(await api.createForumPost(r.channelId, { name, content, tags }), null, h));
   if (!thread) {
-    // ponytail: a site with no backfilled post gets one here, titled by the site name (scripts/discord-backfill.ts does the rest)
+    // ponytail: a site with no post in this channel gets one here, titled by the site name (scripts/discord-backfill.ts does the rest)
     const [s] = await db.query(`select name from sites where id = $1`, [it.siteId]);
     thread = await api.createForumPost(r.channelId, { name: (s?.name ?? it.siteId).slice(0, 100), content: s?.name ?? it.siteId, tags: [] });
-    await db.query(`insert into site_posts (site_id, channel_id, thread_id) values ($1, $2, $3) on conflict (site_id) do update set thread_id = $3`,
+    await db.query(`insert into site_posts (site_id, channel_id, thread_id) values ($1, $2, $3) on conflict (site_id, channel_id) do update set thread_id = $3`,
       [it.siteId, r.channelId, thread]);
     h = hash([r.channelId, thread, name, content, tags]);
   }
