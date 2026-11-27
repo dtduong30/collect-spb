@@ -70,7 +70,7 @@ export default function QuickAdd({ items, sites, adult, onClose, onOpen }: Props
           </div>
         ))}
         {err && <p className="err" role="alert">{err}</p>}
-        <div className="acts" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+        <div className="acts stick" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
           <button type="button" className="btn" onClick={onClose}>Huỷ</button>
           <button type="button" className="btn pri" disabled={busy || !lines.length} onClick={save}>Lưu <kbd>⌘↵</kbd></button>
         </div>

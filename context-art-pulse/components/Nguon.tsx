@@ -34,7 +34,7 @@ export default function Nguon({ items, ctx, siteId, onSite, adult, vaultOpen, se
     <button key={site.id} type="button" className="row" onClick={() => onSite(site.id)}>
       <span className="ic" aria-hidden>{site.folder ? '📁' : '🌐'}</span>
       <span className="t"><span>{site.name}</span><span className="meta">{site.domains.join(', ') || '—'}</span></span>
-      <span className="r">{n} link{inbox > 0 && <span className="st"> · ⏳ {inbox}</span>}</span>
+      <span className="r">{n} link{inbox > 0 && <span className="pend"> · ⏳ {inbox}</span>}</span>
     </button>
   );
   return (
