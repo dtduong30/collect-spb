@@ -1,5 +1,6 @@
 // Server side of the sync protocol (spec §6.4): apply rows one at a time (last write wins), then pull by seq.
 import { TABLES, type Db, type Table } from './db';
+import { enqueue } from './discord-queue';
 import { COLUMNS, fromSql, toSql, type Item, type RowOf } from './types';
 
 export type Row = RowOf[Table];
@@ -89,7 +90,15 @@ export async function applyAndPull(db: Db, body: { cursor: number; changes: Chan
     if (!isTable(table)) { reject('unknown table'); continue; }
     if (!id || typeof row.updatedAt !== 'string' || Number.isNaN(Date.parse(row.updatedAt))) { reject('id and updatedAt required'); continue; }
     try {
-      const r = await db.transaction((tx) => write(tx, table, row));
+      const r = await db.transaction(async (tx) => {
+        if (table !== 'items') return write(tx, table, row);
+        const [stored] = await tx.query(`select * from items where id = $1`, [id]);
+        const prev = stored && fromSql('items', stored);
+        const r = await write(tx, table, row);
+        // R14: a Discord job for each item row actually written; the stored row fills fields the device left out
+        if (r !== 'ignored') await enqueue(tx, { ...prev, ...row } as Item, prev);
+        return r;
+      });
       if (r === 'inserted' && table === 'items' && !row.deletedAt) created.push(id);
       if (r === 'ignored') ignored.push({ table, id }); // stored row is newer: send it back even if seq <= cursor
     } catch (e: any) {
