@@ -1,18 +1,33 @@
 // Quick add (spec §6.9): typed lines → live preview → Dexie rows. Client-safe (no build.ts: it pulls node:crypto).
 import { ulid } from 'ulid';
 import { db, update, write } from './local';
+import { visible } from './mode';
 import { personId, resolve, siteId, tagId } from './names';
 import { canonUrl, inboxReason, itemKey, normCode, parseLine, siteOf, tagGroup, type Draft, type Kind } from './parse';
 import type { Item, Site } from './types';
 
 export type Dest = 'Xem' | 'Nguồn' | 'Người mới' | 'Hộp thư' | 'Đã có';
-export type PreviewLine = { draft: Draft; dest: Dest; reason?: string; existingId?: string; nsfwBySite: boolean };
+export type PreviewLine = { draft: Draft; dest: Dest; reason?: string; existingId?: string; nsfwBySite: boolean; hiddenPerson?: boolean };
 export type QuickCtx = {
   mode: 'sfw' | 'adult'; watchLater: boolean; adult18: boolean;
   existing: Map<string, Item>; // by itemKey, see existingMap
   sites: Map<string, Site>; // by site id
   kinds?: Map<string, Kind>; // kind picked in the preview, by trimmed line
+  hiddenPeople?: Set<string>; // existing people SFW hides, see hiddenPeople
 };
+
+/** Person ids that appear only on items the current mode hides (so SFW must not show their name). */
+export function hiddenPeople(items: Item[]): Set<string> {
+  const all = new Set(items.filter((i) => !i.deletedAt).flatMap((i) => i.people));
+  for (const i of items) if (visible(i)) i.people.forEach((p) => all.delete(p));
+  return all;
+}
+
+/** "→ target · status" line of the preview; SFW adds (ẩn ở SFW) when the saved row won't show there. */
+export function destText(l: PreviewLine, mode: 'sfw' | 'adult'): string {
+  if (l.dest === 'Người mới') return '→ ' + (l.hiddenPerson ? 'Người (ẩn ở SFW)' : 'Người mới');
+  return `→ ${l.dest}${l.draft.status ? ' · ' + l.draft.status : ''}${mode === 'sfw' && l.draft.nsfw ? ' (ẩn ở SFW)' : ''}`;
+}
 
 /** Live items keyed the way itemKey keys a draft (mirror domains and tracking params fold via canonUrl). */
 export const existingMap = (items: Item[]) =>
@@ -28,7 +43,7 @@ function finish(d: Draft, ctx: QuickCtx): PreviewLine {
   d.nsfw = nsfwBySite || (ctx.mode === 'adult' && ctx.adult18);
   if (ctx.watchLater && !isSource(d.kind) && d.kind !== 'person') d.status ||= 'Sẽ xem';
   const line = { draft: d, nsfwBySite };
-  if (d.kind === 'person') return { ...line, dest: 'Người mới' };
+  if (d.kind === 'person') return { ...line, dest: 'Người mới', hiddenPerson: ctx.mode === 'sfw' && !!ctx.hiddenPeople?.has(personId(d.people[0] ?? '')) };
   const ex = ctx.existing.get(itemKey(d));
   if (ex) return { ...line, dest: 'Đã có', existingId: ex.id };
   const reason = d.url ? inboxReason(d) : ''; // typed text is intentional, never inbox noise

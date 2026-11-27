@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { commit, cycleKind, existingMap, preview, type PreviewLine, type QuickCtx } from '@/lib/quickadd';
+import { commit, cycleKind, destText, existingMap, hiddenPeople, preview, type PreviewLine, type QuickCtx } from '@/lib/quickadd';
 import { visible } from '@/lib/mode';
 import type { Kind } from '@/lib/parse';
 import type { Item, Site } from '@/lib/types';
@@ -19,7 +19,8 @@ export default function QuickAdd({ items, sites, adult, onClose, onOpen }: Props
   const [err, setErr] = useState('');
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const existing = useMemo(() => existingMap(items), [items]);
-  const ctx: QuickCtx = { mode: adult ? 'adult' : 'sfw', watchLater, adult18, existing, sites, kinds };
+  const hidden = useMemo(() => hiddenPeople(items), [items, adult]);
+  const ctx: QuickCtx = { mode: adult ? 'adult' : 'sfw', watchLater, adult18, existing, sites, kinds, hiddenPeople: hidden };
   const lines = preview(text, ctx);
 
   const tap = (l: PreviewLine) => setKinds(new Map(kinds).set(l.draft.sources[0].raw, cycleKind(l, ctx).draft.kind));
@@ -41,7 +42,7 @@ export default function QuickAdd({ items, sites, adult, onClose, onOpen }: Props
       return <span style={{ color: 'var(--orange)' }}>Đã có: {name} → gộp nguồn</span>;
     }
     if (l.dest === 'Hộp thư') return <span style={{ color: 'var(--orange)' }}>→ Hộp thư · {l.reason}</span>;
-    return <span className="st">→ {l.dest}{l.draft.status && l.dest !== 'Người mới' ? ' · ' + l.draft.status : ''}</span>;
+    return <span className="st">{destText(l, ctx.mode)}</span>;
   };
 
   return (

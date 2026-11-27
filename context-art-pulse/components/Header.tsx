@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, pendingCount, rejectedRows } from '@/lib/local';
 import { lock, setPin, unlockWithPin, unlockWithPlatformAuth } from '@/lib/mode';
 import { syncNow } from '@/lib/sync-client';
+import { syncDot } from '@/lib/syncdot';
 
 const onOnline = (f: () => void) => {
   addEventListener('online', f); addEventListener('offline', f);
@@ -17,7 +18,7 @@ export default function Header({ q, setQ, qRef, adult, onAdd }: Props) {
   const online = useSyncExternalStore(onOnline, () => navigator.onLine, () => true);
   const [ask, setAsk] = useState(false);
   const synced = online && pending === 0;
-  const tip = [online ? '' : 'Offline', `${pending} chờ đồng bộ`, rejected.length ? `${rejected.length} bị từ chối` : ''].filter(Boolean).join(' · ');
+  const dot = syncDot(online, pending, rejected.length);
 
   return (
     <div className="hrow">
@@ -26,7 +27,9 @@ export default function Header({ q, setQ, qRef, adult, onAdd }: Props) {
         value={q} onChange={(e) => setQ(e.target.value)} />
       <button type="button" className="addb" aria-label="Thêm" title="Thêm ( n )" onClick={onAdd}>+</button>
       <button type="button" className={'mode' + (adult ? ' on' : '')} onClick={() => (adult ? lock() : setAsk(true))}>{adult ? '18+ 🔓' : 'SFW'}</button>
-      <button type="button" className={'sync' + (synced ? '' : ' off')} title={tip} aria-label={tip} onClick={() => { syncNow().catch(() => {}); }}><i /></button>
+      <button type="button" className={'sync' + (synced ? '' : ' off') + (dot.hollow ? ' hollow' : '')} title={dot.label} aria-label={dot.label} onClick={() => { syncNow().catch(() => {}); }}>
+        <i />{dot.pending && <span className="n">{dot.pending}</span>}{dot.rejected && <span className="n bad">{dot.rejected}</span>}
+      </button>
       {ask && <Unlock onClose={() => setAsk(false)} />}
     </div>
   );

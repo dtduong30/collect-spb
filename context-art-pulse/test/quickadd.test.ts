@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../lib/local';
-import { commit, cycleKind, existingMap, preview, type QuickCtx } from '../lib/quickadd';
+import { commit, cycleKind, destText, existingMap, hiddenPeople, preview, type QuickCtx } from '../lib/quickadd';
 import type { Item, Person, Site } from '../lib/types';
 
 const base = { updatedAt: '', deletedAt: null, seq: 0 };
@@ -133,5 +133,25 @@ describe('commit', () => {
     const sites = new Map((await db.sites.toArray()).map((x) => [x.id, x]));
     const [b] = await commit(preview('https://tubehost.com/watch/b2 - Mara Vale', ctx({ sites })));
     expect((await db.items.get(b))!.nsfw).toBe(false);
+  });
+});
+
+describe('destText (SFW hints)', () => {
+  const nsfwSites = new Map([['s_clipzone', site('s_clipzone', true)]]);
+  const line = (t: string, o: Partial<QuickCtx> = {}) => preview(t, ctx(o))[0];
+  it('a line 18+ by site in SFW says ẩn ở SFW; plain lines and adult mode do not', () => {
+    const t = 'https://clipzone.net/watch/xyz - Mara Vale';
+    expect(destText(line(t, { sites: nsfwSites }), 'sfw')).toBe('→ Xem · Sẽ xem (ẩn ở SFW)');
+    expect(destText(line(t, { sites: nsfwSites, mode: 'adult' }), 'adult')).toBe('→ Xem · Sẽ xem');
+    expect(destText(line('Midsommar'), 'sfw')).toBe('→ Xem · Sẽ xem');
+  });
+  it('a hidden existing person shows Người (ẩn ở SFW), a new one Người mới', () => {
+    const hidden = new Set(['p_janeroe']);
+    expect(destText(line('Jane Roe', { hiddenPeople: hidden, kinds: new Map([['Jane Roe', 'person']]) }), 'sfw')).toBe('→ Người (ẩn ở SFW)');
+    expect(destText(line('Mara Vale', { hiddenPeople: hidden, kinds: new Map([['Mara Vale', 'person']]) }), 'sfw')).toBe('→ Người mới');
+  });
+  it('hiddenPeople: people only on items the SFW mode hides', () => {
+    const items = [item({ id: 'a', people: ['p_x', 'p_y'], nsfw: true }), item({ id: 'b', people: ['p_y'] })];
+    expect([...hiddenPeople(items)]).toEqual(['p_x']);
   });
 });

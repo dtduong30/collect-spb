@@ -17,9 +17,11 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px s
 .addb{background:var(--green);color:#08170c;border:0;border-radius:10px;width:44px;height:44px;font-size:26px;line-height:1;flex:none;font-weight:600}
 .mode{min-height:44px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:0 14px;font-size:14px;white-space:nowrap;color:var(--mu)}
 .mode.on{border-color:var(--red);color:var(--red)}
-.sync{width:44px;height:44px;border:0;padding:0;background:none;flex:none;display:grid;place-items:center}
+.sync{min-width:44px;height:44px;gap:5px;grid-auto-flow:column;font-size:14px;color:var(--orange);border:0;padding:0;background:none;flex:none;display:grid;place-items:center}
 .sync i{width:11px;height:11px;border-radius:50%;background:var(--green)}
 .sync.off i{background:var(--orange)}
+.sync.hollow i{background:transparent;border:2px solid var(--orange)}
+.sync .bad{color:var(--red)}
 nav.tabs{max-width:1180px;margin:0 auto;display:flex;gap:8px;padding:0 16px}
 nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:12px;min-height:44px;color:var(--mu);font-weight:600}
 nav.tabs button[aria-current]{color:var(--tx);border-color:var(--green)}

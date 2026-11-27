@@ -113,7 +113,7 @@ export default function App() {
           ) : tab === 'xem' ? (
             <Xem items={vis} tags={tags} {...list} />
           ) : tab === 'nguoi' ? (
-            <Nguoi items={vis} personId={pPage} onPerson={openPerson} {...list} />
+            <Nguoi items={vis} personId={pPage} onPerson={openPerson} adult={m.mode === 'adult'} {...list} />
           ) : tab === 'nguon' ? (
             <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} />
           ) : tab === 'caidat' ? (

@@ -4,12 +4,12 @@ import { getSnapshot, setPin } from '@/lib/mode';
 
 /** Settings (spec §8): logout, change PIN, Discord error count, re-run title fetch, JSON backup. */
 export default function Settings() {
-  const [errors, setErrors] = useState<number | null>(null);
+  const [errors, setErrors] = useState<number | 'fail' | null>(null);
   const [pin, setPinText] = useState('');
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
-    fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((r) => r && setErrors(r.discordErrors)).catch(() => {});
+    fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((r) => setErrors(r ? r.discordErrors : 'fail')).catch(() => setErrors('fail'));
   }, []);
 
   async function changePin(e: FormEvent) {
@@ -40,7 +40,7 @@ export default function Settings() {
   return (
     <div className="fade set">
       <h3 className="sec"><span>Discord</span></h3>
-      <p>{errors === null ? 'Discord: …' : `Discord: ${errors} lỗi`}</p>
+      <p>{errors === null ? 'Discord: …' : errors === 'fail' ? 'Discord: không tải được' : `Discord: ${errors} lỗi`}</p>
       <h3 className="sec"><span>Dữ liệu</span></h3>
       <div className="acts">
         <button type="button" className="btn" onClick={titles}>Lấy lại tiêu đề</button>
