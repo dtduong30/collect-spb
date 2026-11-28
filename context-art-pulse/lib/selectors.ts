@@ -16,6 +16,13 @@ export type Drafts = { note?: string; progress?: string };
 const CYCLE: Item['status'][] = [null, 'Sẽ xem', 'Đang xem', 'Đã xem'];
 export const nextStatus = (cur: Item['status']): Item['status'] => CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
 
+export function rowMark(it: Item): 'watching' | 'done' | null {
+  const s = it.status;
+  if (s === 'Đang xem') return 'watching';
+  if (s === 'Đã xem') return 'done';
+  return null;
+}
+
 /** Detail edit: the current stored row + unsaved text drafts + the change, so back-to-back saves never revert each other. */
 export function applyEdit(cur: Item, drafts: Drafts, c: Partial<Item>): Item {
   const d: Partial<Item> = {};

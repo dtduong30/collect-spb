@@ -12,8 +12,14 @@ export default function Vault({ items, ctx, selId, onSelect, onClose }: Props) {
   return (
     <div className="fade">
       <button type="button" className="back" onClick={onClose}>← Nguồn</button>
-      <h3 className="sec"><span>🔒 Két · {list.length}</span></h3>
-      <ItemList items={list} ctx={ctx} selId={selId} onSelect={onSelect} empty="Két trống." />
+      {list.length > 0 ? (
+        <>
+          <h3 className="sec">Két</h3>
+          <ItemList items={list} ctx={ctx} selId={selId} onSelect={onSelect} />
+        </>
+      ) : (
+        <div className="empty">Trống</div>
+      )}
     </div>
   );
 }

@@ -118,14 +118,14 @@ export default function App() {
             <div className="fade">
               {results.people.length > 0 && (
                 <>
-                  <h3 className="sec"><span>Diễn viên · {results.people.length}</span></h3>
+                  <h3 className="sec"><span>Diễn viên</span></h3>
                   <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => openPerson(p.id)}>{p.name}</button>)}</div>
                 </>
               )}
-              {results.watch.length > 0 && <><h3 className="sec"><span>Xem · {results.watch.length}</span></h3><ItemList items={results.watch.slice(0, 30)} {...list} /></>}
-              {results.source.length > 0 && <><h3 className="sec"><span>Nguồn · {results.source.length}</span></h3><ItemList items={results.source.slice(0, 15)} {...list} /></>}
+              {results.watch.length > 0 && <><h3 className="sec"><span>Xem</span></h3><ItemList items={results.watch.slice(0, 30)} {...list} /></>}
+              {results.source.length > 0 && <><h3 className="sec"><span>Nguồn</span></h3><ItemList items={results.source.slice(0, 15)} {...list} /></>}
               {!results.people.length && !results.watch.length && !results.source.length && (
-                <div className="empty">Không thấy “{q}”{m.mode === 'sfw' ? ' trong chế độ SFW' : ''}.</div>
+                <div className="empty">Không thấy “{q}”</div>
               )}
             </div>
           ) : tab === 'xem' ? (

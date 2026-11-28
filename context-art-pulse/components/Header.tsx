@@ -22,11 +22,10 @@ export default function Header({ q, setQ, qRef, adult, onAdd }: Props) {
 
   return (
     <div className="hrow">
-      <span className="brand">art<b>·</b>pulse</span>
-      <input ref={qRef} type="search" className="q" placeholder="Tìm mọi thứ… ( / )" aria-label="Tìm" autoComplete="off"
+      <input ref={qRef} type="search" className="q" placeholder="Tìm" aria-label="Tìm" autoComplete="off"
         value={q} onChange={(e) => setQ(e.target.value)} />
       <button type="button" className="addb" aria-label="Thêm" title="Thêm ( n )" onClick={onAdd}>+</button>
-      <button type="button" className={'mode' + (adult ? ' on' : '')} onClick={() => (adult ? lock() : setAsk(true))}>{adult ? '18+ 🔓' : 'SFW'}</button>
+      <button type="button" className={'mode' + (adult ? ' on' : '')} onClick={() => (adult ? lock() : setAsk(true))} aria-label={adult ? 'Khoá 18+' : 'Mở 18+'}>{adult ? '🔓' : '🔒'}</button>
       <button type="button" className={'sync' + (synced ? '' : ' off') + (dot.hollow ? ' hollow' : '')} title={dot.label} aria-label={dot.label} onClick={() => { syncNow().catch(() => {}); }}>
         <i />{dot.pending && <span className="n">{dot.pending}</span>}{dot.rejected && <span className="n bad">{dot.rejected}</span>}
       </button>
@@ -61,13 +60,13 @@ function Unlock({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal fade" onClick={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <form onSubmit={submit}>
-        <div>{hasPin ? 'Nhập PIN để mở 18+' : 'Đặt PIN (4–6 số) cho chế độ 18+'}</div>
+        <div>{hasPin ? 'PIN' : 'Đặt PIN'}</div>
         <input className="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} autoFocus aria-label="PIN"
           value={pin} onChange={(e) => setPinText(e.target.value.replace(/\D/g, ''))} />
         {err && <p className="err" role="alert">{err}</p>}
         <div className="acts">
-          <button type="submit" className="btn pri">{hasPin ? 'Mở' : 'Đặt PIN'}</button>
-          <button type="button" className="btn" onClick={platform}>Face ID / vân tay</button>
+          <button type="submit" className="btn pri">{hasPin ? 'Mở' : 'Đặt'}</button>
+          <button type="button" className="btn" onClick={platform}>Face ID</button>
           <button type="button" className="btn" onClick={onClose}>Huỷ</button>
         </div>
       </form>

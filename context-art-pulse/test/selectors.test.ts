@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { lock, visible } from '../lib/mode';
-import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems, channelSummary, threadItems, archivedItems, nextStatus } from '../lib/selectors';
+import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems, channelSummary, threadItems, archivedItems, nextStatus, rowMark } from '../lib/selectors';
 import type { Item, Person, Site, Collection } from '../lib/types';
 
 let n = 0;
@@ -172,5 +172,11 @@ describe('channelSummary', () => {
 describe('nextStatus', () => {
   it('cycles — → Sẽ xem → Đang xem → Đã xem → —', () => {
     expect([null, 'Sẽ xem', 'Đang xem', 'Đã xem'].map((s) => nextStatus(s as never))).toEqual(['Sẽ xem', 'Đang xem', 'Đã xem', null]);
+  });
+});
+
+describe('rowMark', () => {
+  it('marks Đang xem as watching, Đã xem as done, others null', () => {
+    expect([null, 'Sẽ xem', 'Đang xem', 'Đã xem'].map((s) => rowMark(item({ status: s as never })))).toEqual([null, null, 'watching', 'done']);
   });
 });

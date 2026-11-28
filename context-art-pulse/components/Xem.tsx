@@ -3,7 +3,7 @@ import { homeSections, library, sortItems } from '@/lib/selectors';
 import type { Item, Tag } from '@/lib/types';
 import type { Ctx } from './App';
 import Filters, { NO_FILTER, type F } from './Filters';
-import ItemList from './ItemList';
+import ItemList, { GroupRow } from './ItemList';
 
 type Props = { items: Item[]; tags: Tag[]; ctx: Ctx; selId: string | null; onSelect: (id: string) => void };
 
@@ -22,16 +22,16 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
 
   if (!all) {
     const secs: [string, Item[], string?][] = [['Đang xem dở', h.doing, 'Đang xem'], ['Sẽ xem', h.next, 'Sẽ xem'], ['Mới thêm', h.recent]];
+    if (lib.length === 0) return <div className="fade"><div className="empty">Trống</div></div>;
     return (
       <div className="fade">
-        {secs.map(([title, arr, status]) => (
+        {secs.filter(([, arr]) => arr.length > 0).map(([title, arr, status]) => (
           <section key={title}>
-            <h3 className="sec"><span>{title}</span>{arr.length > 0 && <button type="button" onClick={() => openAll(status)}>xem hết ›</button>}</h3>
+            <h3 className="sec"><button type="button" onClick={() => openAll(status)}>{title}</button></h3>
             <ItemList items={arr} {...list} />
           </section>
         ))}
-        <h3 className="sec"><span>Tất cả</span></h3>
-        <button type="button" className="btn" onClick={() => openAll()}>Tất cả · {lib.length} mục ›</button>
+        <GroupRow name="Tất cả" n={lib.length} onClick={() => openAll()} />
       </div>
     );
   }
@@ -39,11 +39,9 @@ export default function Xem({ items, tags, ctx, selId, onSelect }: Props) {
   return (
     <div className="fade">
       <button type="button" className="back" onClick={() => setAll(false)}>← Xem</button>
-      <Filters base={base} tags={tags} f={f} setF={setF} />
-      <h3 className="sec">
-        <span>{shown.length} mục</span>
-        <button type="button" onClick={() => setSort(sort === 'az' ? 'new' : 'az')}>{sort === 'az' ? 'A–Z' : 'Mới nhất'}</button>
-      </h3>
+      <Filters base={base} tags={tags} f={f} setF={setF}>
+        <button type="button" className="chip" aria-pressed={sort === 'az'} onClick={() => setSort(sort === 'az' ? 'new' : 'az')}>{sort === 'az' ? 'A–Z' : 'Mới nhất'}</button>
+      </Filters>
       <ItemList key={JSON.stringify(f) + sort} items={shown} {...list} />
     </div>
   );
