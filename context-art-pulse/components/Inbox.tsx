@@ -5,15 +5,6 @@ import { visiblePeople } from '@/lib/mode';
 import { addTagStored, archive, inboxGroups, keep, markPersonStored, mergeStored, restoreTriage, snapshotTriage } from '@/lib/triage';
 import type { Item, Person, Tag } from '@/lib/types';
 import type { Ctx } from './App';
-import { ICON, KIND_NAME } from './ItemList';
-
-const HELP: Record<string, string> = {
-  'Cần bạn quyết': 'Nội dung nhạy cảm, bạn tự quyết giữ hay bỏ.',
-  'Có phải tên người?': 'Mô tả có cụm giống tên diễn viên. Xác nhận để tạo người.',
-  'Tiêu đề cần tìm': 'Tiêu đề bạn định tìm sau.',
-  'Không rõ là gì': 'Dòng chữ không có link, mã hay tên rõ ràng.',
-  'Link chưa có mô tả': 'Chỉ có link, không tên, không tag.',
-};
 
 const pairKey = (s: Suggestion) => s.kind + [s.a, s.b].sort().join();
 
@@ -108,19 +99,16 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
     return (
       <div>
         <button type="button" className="back" onClick={() => setReason(null)}>← Hộp thư</button>
-        <div className="mu">{reason} · còn {queue.length} · <kbd>G</kbd> giữ <kbd>S</kbd> sẽ xem <kbd>A</kbd> lưu trữ <kbd>→</kbd> bỏ qua</div>
+        <h3 className="sec">{reason}</h3>
         {bar(remaining)}
         <div className="tri fade" key={cur.id}>
-          <div className="dim" style={{ fontSize: 14 }}>
-            {ICON[cur.kind]} {KIND_NAME[cur.kind]}{cur.siteId && ctx.sites.get(cur.siteId) ? ' · ' + ctx.sites.get(cur.siteId)!.name : ''}{cur.nsfw ? ' · 18+' : ''}
-          </div>
-          <h2>{cur.title || '(không tên)'}</h2>
-          <div className="mu" style={{ fontSize: 14 }}>Tiêu đề lấy về: {cur.fetchedTitle ?? '—'}</div>
+          <h2>{cur.title || '—'}</h2>
+          {cur.fetchedTitle && cur.fetchedTitle !== cur.title && <div className="dim" style={{ fontSize: 14 }}>{cur.fetchedTitle}</div>}
           {cur.url && <a href={cur.url} target="_blank" rel="noreferrer noopener">{cur.url}</a>}
           {src && <pre>{src.origin} › {src.group}{'\n'}{src.raw}</pre>}
           {(cur.people.length > 0 || cur.tags.length > 0) && (
             <div className="chips">
-              {cur.people.map((id) => <span key={id} className="chip">👤 {name(id)}</span>)}
+              {cur.people.map((id) => <span key={id} className="chip fill">{name(id)}</span>)}
               {cur.tags.map((id) => <span key={id} className="chip">{ctx.tags.get(id)?.name ?? id}</span>)}
             </div>
           )}
@@ -130,20 +118,22 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
                 <button key={t.id} type="button" className="btn pri" onClick={() => run(async () => {
                   setDone((d) => new Set(d).add(cur.id));
                   await markPersonStored(cur.id, t.name);
-                })}>👤 “{t.name}” là người</button>
+                })}>“{t.name}” là diễn viên</button>
               ))}
             </div>
           )}
           <div className="acts">
             <button type="button" className="btn pri" onClick={() => act('keep')}>Giữ <kbd>G</kbd></button>
-            <button type="button" className="btn" onClick={() => act('later')}>Giữ + Sẽ xem <kbd>S</kbd></button>
+            <button type="button" className="btn" onClick={() => act('later')}>Sẽ xem <kbd>S</kbd></button>
             <button type="button" className="btn" onClick={() => act('archive')}>Lưu trữ <kbd>A</kbd></button>
             <button type="button" className="btn" onClick={() => act('skip')}>Bỏ qua <kbd>→</kbd></button>
           </div>
-          <input className="inp" style={{ marginTop: 12, maxWidth: 300 }} placeholder="Thêm tag, Enter…" value={tagText} onChange={(e) => setTagText(e.target.value)}
+          <input className="inp" style={{ marginTop: 12, maxWidth: 300 }} placeholder="+ Tag" aria-label="Thêm tag" value={tagText} onChange={(e) => setTagText(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               const v = tagText.trim();
-              if (e.key !== 'Enter' || !v || !tagId(v).slice(2)) return;
+              if (!v || !tagId(v).slice(2)) return;
               run(async () => { await addTagStored(cur.id, v); setTagText(''); });
             }} />
           {err && <p className="err" role="alert">{err}</p>}
@@ -155,18 +145,17 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
   const nameOf = (s: Suggestion, id: string) => (s.kind === 'person' ? ctx.people : ctx.tags).get(id)?.name ?? id;
   return (
     <div className="fade">
-      <div className="mu">{remaining} mục chờ · đã xử lý {done.size}</div>
       {bar(remaining)}
       {err && <p className="err" role="alert">{err}</p>}
       {/* always mounted: the live region announces, and the bar fades out with its last text */}
       <div className={undo ? 'undo on' : 'undo'} role="status" aria-hidden={!undo}>{undoText} · <button type="button" className="btn" tabIndex={undo ? 0 : -1} onClick={undoNow}>Hoàn tác</button></div>
       {sugs.length > 0 && (
         <>
-          <h3 className="sec"><span>Gộp trùng? · {sugs.length}</span></h3>
+          <h3 className="sec">Gộp trùng?</h3>
           {sugs.map((s) => (
             <div key={s.kind + s.a + s.b} className="ibox">
               <div className="hd">
-                <span>{s.kind === 'person' ? 'Diễn viên' : 'Tag'}: <b>{nameOf(s, s.b)}</b> → <b>{nameOf(s, s.a)}</b> <span className="dim">(giống {Math.round(s.score * 100)}%)</span></span>
+                <span><b>{nameOf(s, s.b)}</b> → <b>{nameOf(s, s.a)}</b></span>
                 <span className="acts">
                   <button type="button" className="btn" aria-label="Đổi chiều gộp" title="Đổi chiều gộp" onClick={() => setFlip((f) => { const n = new Set(f), k = pairKey(s); n.delete(k) || n.add(k); return n; })}>⇄</button>
                   <button type="button" className="btn pri" onClick={() => merge(s)}>Gộp</button>
@@ -177,24 +166,23 @@ export default function Inbox({ items, vis, people, tags, ctx }: Props) {
           ))}
         </>
       )}
-      <h3 className="sec"><span>Theo lý do</span></h3>
-      {groups.length === 0 && <div className="empty">Hộp thư trống 🎉</div>}
+      {groups.length === 0 && sugs.length === 0 && <div className="empty">Trống</div>}
       {groups.map((x) => (
         <div key={x.reason} className="ibox">
           <div className="hd">
-            <div><b>{x.reason}</b> <span className="mu">· {x.items.length}</span><div className="dim" style={{ fontSize: 14 }}>{HELP[x.reason] ?? ''}</div></div>
+            <div><b>{x.reason}</b> <span className="dim">{x.items.length}</span></div>
             <span className="acts">
-              <button type="button" className="btn pri" onClick={() => { setSkipped([]); setReason(x.reason); }}>Phân loại từng mục</button>
+              <button type="button" className="btn pri" onClick={() => { setSkipped([]); setReason(x.reason); }}>Phân loại</button>
               <button type="button" className="btn" onClick={() => bulk(x.items, 'Đã giữ', (i) => keep(i))}>Giữ hết</button>
               <button type="button" className="btn" onClick={() => bulk(x.items, 'Đã lưu trữ', archive)}>Lưu trữ hết</button>
             </span>
           </div>
           <details>
-            <summary className="btn">▸ Lưu trữ theo site</summary>
+            <summary className="btn">Theo site</summary>
             <div className="chips">
               {[...x.bySite].sort((a, b) => b[1].length - a[1].length).map(([sid, its]) => (
                 <button key={sid} type="button" className="chip" onClick={() => bulk(its, 'Đã lưu trữ', archive)}>
-                  {(sid && ctx.sites.get(sid)?.name) || 'Không có site'} · {its.length}
+                  {sid ? ctx.sites.get(sid)?.name ?? 'Khác' : 'Khác'} <span className="dim">{its.length}</span>
                 </button>
               ))}
             </div>

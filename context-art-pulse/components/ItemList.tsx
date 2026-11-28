@@ -24,7 +24,7 @@ export default memo(function ItemList({ items, ctx, selId, onSelect, selected, o
             {onToggle && (
               <input type="checkbox" checked={selected?.has(it.id) ?? false} onChange={(e) => { e.stopPropagation(); onToggle(it.id); }} onClick={(e) => e.stopPropagation()} aria-label={titleOf(it)} />
             )}
-            {mark === 'watching' && <span className="mark" aria-label="Đang xem" />}
+            {mark === 'watching' && <span className="mark" role="img" aria-label="Đang xem" />}
             <span className="t"><span>{titleOf(it)}</span></span>
           </button>
         );
