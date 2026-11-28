@@ -12,6 +12,10 @@ export const live = (i: Item) => !i.deletedAt && !i.secret && !i.archived;
 export const library = (items: Item[]) => items.filter((i) => live(i) && i.type === 'watch' && !i.inbox);
 
 export type Drafts = { note?: string; progress?: string };
+/** Status button cycle: — → Sẽ xem → Đang xem → Đã xem → — */
+const CYCLE: Item['status'][] = [null, 'Sẽ xem', 'Đang xem', 'Đã xem'];
+export const nextStatus = (cur: Item['status']): Item['status'] => CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length];
+
 /** Detail edit: the current stored row + unsaved text drafts + the change, so back-to-back saves never revert each other. */
 export function applyEdit(cur: Item, drafts: Drafts, c: Partial<Item>): Item {
   const d: Partial<Item> = {};

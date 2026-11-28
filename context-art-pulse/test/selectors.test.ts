@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { lock, visible } from '../lib/mode';
-import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems, channelSummary, threadItems, archivedItems } from '../lib/selectors';
+import { NO_SITE, personGroups, personPageOk, sitePageOk, personSummary, siteItems, sourceSummary, vaultItems, channelSummary, threadItems, archivedItems, nextStatus } from '../lib/selectors';
 import type { Item, Person, Site, Collection } from '../lib/types';
 
 let n = 0;
@@ -166,5 +166,11 @@ describe('channelSummary', () => {
     expect(r[0]).toMatchObject({ channel: 'gaming', total: 3 });
     expect(r[0].threads).toEqual([{ colId: 't1', name: 'Thread A', n: 2 }, { colId: 't2', name: 'Thread B', n: 1 }]);
     expect(r[1]).toMatchObject({ channel: 'movies', total: 1 });
+  });
+});
+
+describe('nextStatus', () => {
+  it('cycles — → Sẽ xem → Đang xem → Đã xem → —', () => {
+    expect([null, 'Sẽ xem', 'Đang xem', 'Đã xem'].map((s) => nextStatus(s as never))).toEqual(['Sẽ xem', 'Đang xem', 'Đã xem', null]);
   });
 });

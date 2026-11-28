@@ -6,7 +6,14 @@ export const metadata: Metadata = {
   icons: { apple: '/icons/apple-touch-icon.png' },
   appleWebApp: { capable: true, title: 'art-pulse', statusBarStyle: 'black' },
 };
-export const viewport: Viewport = { themeColor: '#14181c', viewportFit: 'cover' };
+export const viewport: Viewport = {
+  colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fbfaf7' },
+    { media: '(prefers-color-scheme: dark)', color: '#1c1b19' }
+  ],
+  viewportFit: 'cover'
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
