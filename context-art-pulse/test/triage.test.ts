@@ -4,7 +4,7 @@ import { suggestPairs } from '../lib/build';
 import { db, updateMany } from '../lib/local';
 import { key } from '../lib/fold';
 import { resolve, similar } from '../lib/names';
-import { addTag, addTagStored, archive, inboxGroups, keep, snapshotFields, restoreFields, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeSite, mergeSiteStored, mergeStored } from '../lib/triage';
+import { addTag, addTagStored, archive, inboxGroups, keep, snapshotFields, restoreFields, snapshotTriage, restoreTriage, markPerson, markPersonStored, mergeEntities, mergeSite, mergeSiteStored, mergeStored, setUrl, deleteThreadStored } from '../lib/triage';
 import type { Item, Person, Site, Tag } from '../lib/types';
 
 let n = 0;
@@ -295,5 +295,35 @@ describe('undo snapshot', () => {
       expect(r.archived).toEqual(o.archived);
       expect(r.inbox).toEqual(o.inbox);
     }
+  });
+});
+
+describe('setUrl', () => {
+  const sites = new Map([['s_youtube', site('s_youtube', 'YouTube')], ['s_old', site('s_old', 'Old', { mergedInto: 's_youtube', deletedAt: 'x' })]]);
+  it('sets url + canon and moves to an existing site', () => {
+    const r = setUrl(item({ siteId: 's_x' }), ' https://www.youtube.com/watch?v=abc ', sites);
+    expect(r.url).toBe('https://www.youtube.com/watch?v=abc');
+    expect(r.urlCanon).toBeTruthy();
+    expect(r.siteId).toBe('s_youtube');
+  });
+  it('keeps the old site when the new one is unknown; empty clears the link', () => {
+    expect(setUrl(item({ siteId: 's_x' }), 'https://nowhere.example/a', sites).siteId).toBe('s_x');
+    const e = setUrl(item({ url: 'https://a.test', urlCanon: 'a.test', siteId: 's_x' }), '  ', sites);
+    expect([e.url, e.urlCanon, e.siteId]).toEqual([null, null, 's_x']);
+  });
+  it('follows a merged site to its winner', () => {
+    expect(setUrl(item(), 'https://old.test/x', sites).siteId).toBe('s_youtube');
+  });
+});
+
+describe('deleteThreadStored', () => {
+  beforeEach(async () => { await Promise.all([db.items, db.collections, db.outbox].map((t) => t.clear())); });
+  it('unlinks every item of the thread (secret too), keeps them, tombstones the thread', async () => {
+    await db.collections.bulkPut([{ id: 'c_a', name: 'A', channel: 'ch', updatedAt: '', deletedAt: null, seq: 0 }]);
+    await db.items.bulkPut([item({ id: 'i1', collectionId: 'c_a' }), item({ id: 'i2', collectionId: 'c_a', secret: true }), item({ id: 'i3', collectionId: 'c_b' })]);
+    await deleteThreadStored('c_a');
+    const rows = await db.items.toArray();
+    expect(rows.map((i) => [i.id, i.collectionId, i.deletedAt])).toEqual([['i1', null, null], ['i2', null, null], ['i3', 'c_b', null]]);
+    expect((await db.collections.get('c_a'))?.deletedAt).toBeTruthy();
   });
 });

@@ -124,7 +124,7 @@ export function channelSummary(items: Item[], cols: Map<string, Collection>): { 
   const acc = new Map<string, Map<string, number>>();
   for (const i of items.filter(live)) {
     const col = i.collectionId ? cols.get(i.collectionId) : undefined;
-    if (!col?.channel) continue;
+    if (!col?.channel || col.deletedAt) continue;
     const ch = col.channel;
     const threads = acc.get(ch) ?? new Map<string, number>();
     threads.set(i.collectionId!, (threads.get(i.collectionId!) ?? 0) + 1);

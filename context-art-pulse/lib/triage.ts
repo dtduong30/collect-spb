@@ -1,7 +1,8 @@
 // Hộp thư (inbox) triage and person/tag merges. The pure helpers return rows; the *Stored actions read Dexie fresh and write them.
-import { db, update, write } from './local';
-import { personId, resolve, tagId } from './names';
-import { tagGroup } from './parse';
+import { db, update, updateMany, write } from './local';
+import { personId, resolve, siteId, tagId } from './names';
+import { canonUrl, siteOf, tagGroup } from './parse';
+import { liveSite } from './quickadd';
 import { live } from './selectors';
 import type { Item, Person, Site, Tag } from './types';
 
@@ -139,4 +140,19 @@ export async function mergeSiteStored(winnerId: string, loserId: string): Promis
   for (const i of r.items) await write('items', i);
   await write('sites', r.winner);
   await write('sites', r.loser);
+}
+
+/** Detail "Sửa" link: new url + canon; moves to the url's site when that site already exists (live end of its merges), else keeps the old one. */
+export function setUrl(it: Item, url: string, sites: Map<string, Site>): Item {
+  const u = url.trim();
+  if (!u) return { ...it, url: null, urlCanon: null };
+  const s = liveSite(siteId(siteOf(u).key), sites);
+  return { ...it, url: u, urlCanon: canonUrl(u), siteId: s?.id ?? it.siteId };
+}
+
+/** Xoá thread: its items (every mode, also secret/archived) leave the thread but stay; the collection is tombstoned. */
+export async function deleteThreadStored(colId: string): Promise<void> {
+  const ids = await db.items.filter((i) => i.collectionId === colId).primaryKeys();
+  await updateMany('items', ids, (i) => ({ ...i, collectionId: null }));
+  await update('collections', colId, (c) => (c.deletedAt ? undefined : { ...c, deletedAt: new Date().toISOString() }));
 }

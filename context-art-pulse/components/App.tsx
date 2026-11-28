@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '@/lib/local';
+import { db, update } from '@/lib/local';
 import * as mode from '@/lib/mode';
 import { lazySearch } from '@/lib/search';
 import { personPageOk, sitePageOk } from '@/lib/selectors';
@@ -38,9 +38,23 @@ export default function App() {
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [deleted, setDeleted] = useState<string | null>(null); // item id the 8 s "Đã xoá · Hoàn tác" bar can bring back
+  const [undoErr, setUndoErr] = useState('');
   const qRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => startSyncTriggers(), []);
+  useEffect(() => { if (!undoErr) return; const t = setTimeout(() => setUndoErr(''), 8000); return () => clearTimeout(t); }, [undoErr]);
+  useEffect(() => { if (!deleted) return; const t = setTimeout(() => setDeleted(null), 8000); return () => clearTimeout(t); }, [deleted]);
+  // soft delete (deletedAt syncs; the server takes any Discord post down); undo clears it again
+  const del = async (id: string) => {
+    try { await update('items', id, (c) => ({ ...c, deletedAt: new Date().toISOString() })); setSelId(null); setUndoErr(''); setDeleted(id); }
+    catch { setUndoErr('Không xoá được, thử lại.'); }
+  };
+  const undoDel = async () => {
+    const id = deleted;
+    setDeleted(null);
+    if (id) try { await update('items', id, (c) => ({ ...c, deletedAt: null })); } catch { setUndoErr('Không hoàn tác được, thử lại.'); }
+  };
   useEffect(() => {
     const touch = () => mode.touch();
     const idle = () => mode.checkIdle(); // timers stop while a PWA is suspended
@@ -128,11 +142,14 @@ export default function App() {
         </main>
         {sel && (
           <aside className="detail">
-            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onPerson={openPerson} onSite={openSite} />
+            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onPerson={openPerson} onSite={openSite} onDelete={del} />
           </aside>
         )}
       </div>
       <button type="button" className="addb fab" aria-label="Thêm" onClick={() => setAdding(true)}>+</button>
+      <div className={deleted || undoErr ? 'undo on' : 'undo'} role="status" aria-hidden={!deleted && !undoErr}>
+        {undoErr ? <span className="err">{undoErr}</span> : <>Đã xoá 1 mục · <button type="button" className="btn" tabIndex={deleted ? 0 : -1} onClick={undoDel}>Hoàn tác</button></>}
+      </div>
       {adding && <QuickAdd items={items} sites={ctx.sites} collections={ctx.collections} adult={m.mode === 'adult'} onClose={() => setAdding(false)} onOpen={setSelId} />}
     </>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as mode from '@/lib/mode';
-import { mergeSiteStored } from '@/lib/triage';
+import { update } from '@/lib/local';
+import { deleteThreadStored, mergeSiteStored } from '@/lib/triage';
 import { archivedItems, channelSummary, siteItems, sourceSummary, threadItems, type SourceRow } from '@/lib/selectors';
 import { fold } from '@/lib/fold';
 import type { Item } from '@/lib/types';
@@ -32,6 +33,11 @@ export default function Nguon({ items, ctx, siteId, onSite, adult, vaultOpen, se
   const liveSites = useMemo(() => [...ctx.sites.values()].filter((s) => !s.deletedAt && !s.mergedInto), [ctx.sites]);
   const allThreads = useMemo(() => channels.flatMap((c) => c.threads.map((t) => ({ colId: t.colId, label: `${c.channel} › ${t.name}` }))), [channels]);
   const endSelect = () => { setSelected(new Set()); setSelectMode(false); };
+  // ponytail: native prompt/confirm, like Gộp vào; a custom dialog when it feels off on the phone
+  const rename = (table: 'sites' | 'collections', id: string, old: string) => {
+    const name = prompt('Tên mới', old)?.trim();
+    if (name && name !== old) void update(table, id, (r) => ({ ...r, name }));
+  };
   useEffect(endSelect, [thread]); // a new thread page starts unselected
 
   if (vaultOpen && adult) return <Vault items={items} onClose={mode.closeVault} {...{ ctx, selId, onSelect }} />;
@@ -63,6 +69,7 @@ export default function Nguon({ items, ctx, siteId, onSite, adult, vaultOpen, se
           <>
             <ItemList key={siteId} items={siteItems(items, siteId)} ctx={ctx} selId={selId} onSelect={onSelect} empty="Chưa có mục nào." />
             <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+              {s && <button type="button" className="btn" onClick={() => rename('sites', s.id, s.name)}>Đổi tên</button>}
               <button type="button" className="btn" onClick={() => setMerging(true)}>Gộp vào…</button>
             </div>
           </>
@@ -100,6 +107,11 @@ export default function Nguon({ items, ctx, siteId, onSite, adult, vaultOpen, se
         <h2 style={{ margin: '0 0 4px' }}>{col?.name ?? thread}</h2>
         <div className="acts" style={{ marginBottom: 8 }}>
           <button type="button" className="btn" onClick={() => (selectMode ? endSelect() : setSelectMode(true))}>{selectMode ? 'Huỷ chọn' : 'Chọn'}</button>
+          {col && <button type="button" className="btn" onClick={() => rename('collections', col.id, col.name)}>Đổi tên</button>}
+          {col && <button type="button" className="btn warn" onClick={() => {
+            if (!confirm(`Xoá thread “${col.name}”? Các link vẫn giữ, chỉ bỏ khỏi thread.`)) return;
+            void deleteThreadStored(col.id).then(() => (col.channel ? onChannel(col.channel) : onThread('')));
+          }}>Xoá thread</button>}
         </div>
         <ItemList key={thread} items={tis} {...list} selected={selected} onToggle={selectMode ? (id) => setSelected((s) => { const n = new Set(s); n.delete(id) || n.add(id); return n; }) : undefined} />
         <BulkBar ids={[...selected]} items={tis} ctx={ctx} threads={allThreads.filter((t) => t.colId !== thread)} onDone={endSelect} />
