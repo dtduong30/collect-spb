@@ -1,0 +1,5 @@
+# keep secrets and raw dumps out of the deployment (tests stay: the build command runs them)
+.env*
+!.env.example
+/raw/
+/.superpowers/

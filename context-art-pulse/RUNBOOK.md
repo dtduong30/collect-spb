@@ -111,18 +111,25 @@ unset DATABASE_URL
 ```
 - **Verify:** in Neon (branch `production`), `select count(*) from items;` matches the dev count from 2.3.
 
-### 2.6 Deploy
-- **Do (dashboard, once):** Vercel → project `art-pulse` → **Settings → Build and Deployment → Framework Preset = Next.js** (the project was created before any code existed, so it says "Other"). **Settings → Functions → Function Region = Singapore (sin1)**, next to the Neon database.
-```zsh
-vercel deploy --prod
-```
-- **Verify** (replace `<host>` with the URL it prints):
+### 2.6 Deploy: every merge into `master` builds on Vercel
+- **Explain:** Vercel's Git integration builds on every push. `master` is the one trunk for this repo: a push to `master` deploys production, a push to any other branch gives a preview URL. `vercel.json` sets the build command to `npm test && npm run build`, so a failing test stops the deploy. The Worker and `distool` live in the same repo; with Root Directory `context-art-pulse` and the Ignored Build Step on, their commits never start a Vercel build (the Worker still deploys with `wrangler`).
+- **Do (dashboard, once)**, Vercel → project `art-pulse` → Settings:
+  1. **Build and Deployment → Framework Preset = Next.js**; **Root Directory = `context-art-pulse`**. Leave Build Command empty (vercel.json sets it).
+  2. **Functions → Function Region = Singapore (sin1)**, next to the Neon database.
+  3. **Git → Connect Git Repository → GitHub → `dtduong30/collect-spb`** (install the Vercel GitHub app on that repo when asked).
+  4. **Git → Ignored Build Step → Behavior = Only build if there are changes** (checked against the root directory, so Worker/distool commits are skipped). If the dashboard names differ, the same effect is "skip deployments when nothing changed under `context-art-pulse`".
+  5. **Environments → Production → Branch Tracking = `master`**.
+  6. **Environment Variables → Preview**: add `DATABASE_URL` (pooled string of Neon branch `dev`), `APP_PASSWORD_HASH`, `SESSION_SECRET`, so preview URLs work. Preview never gets the production database.
+- **Verify (dashboard):** Settings → Git shows the repo connected and Production Branch `master`.
+- **First deploy:** the orchestrator fast-forwards `master` to the art-pulse branch and pushes, once you say so. Then Vercel → **Deployments** shows a Production build from `master`; its log contains `216 passed` and `sw-manifest:`.
+- **Verify** (replace `<host>` with the production domain):
 ```zsh
 curl -sI https://<host>/ | head -3                # 307 redirect to /login
 curl -sI https://<host>/sw-manifest.js | head -1  # 200, not a redirect (offline install needs it)
 curl -s https://<host>/robots.txt                 # Disallow: /
 ```
 Then log in on the phone and on the Mac. Vercel → **Settings → Cron Jobs** lists `/api/cron` daily at 03:00 UTC.
+- **From then on:** work on a branch, merge into `master`, push: production deploys by itself. A red build keeps the previous deployment live. `vercel deploy --prod` stays as a manual fallback; run it from the repo root, since Root Directory is now set in the project.
 
 ### 2.7 Install on iPhone (AC 2, 3, 4, 7, 12)
 - **Do:** Safari → open `https://<host>` → log in → Share → **Add to Home Screen**. Open it from the Home Screen icon.
