@@ -11,3 +11,14 @@
 - [trap] Discord user API: /guilds/:id/threads/active is bot-only (403); find RestAPI by probing /users/@me, intl Proxy module fakes get/post/del.
 - [ruling] collect-spb GitHub repo is PUBLIC; author chose to commit context-art-pulse/raw/ anyway (2026-11-25). Still never commit tokens/.env.
 - [infra] art-pulse DB: Neon (own account, Singapore), 2 branches. Vercel Development/.env.local → `dev`; Production (Secret) → `production`, touched only from Plan Task 18. Preview: set to `dev` when Git is connected.
+- [id] art-pulse production URL is https://sm-art-pulse.vercel.app. art-pulse.vercel.app is an unrelated CRA app, not ours.
+- [trap] Vercel Ignored Build Step for art-pulse: Root Directory context-art-pulse, command `git diff HEAD^ HEAD --quiet -- .`; exit 0 skips the build.
+- [decision] master is the single trunk for collect-spb (chosen 2026-11-29). Each project deploys from it by path: Vercel for context-art-pulse, GitHub Actions for quote-vault.
+- [deploy] quote-vault CI (.github/workflows/quote-vault.yml): test, then d1 migrations apply, then wrangler deploy; runs on master pushes touching quote-vault/**. Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (gh secret set). Worker secrets stay on Cloudflare.
+- [decision] GitHub Actions pinned to Node 24 releases: checkout v7.0.1, setup-node v7.1.0, wrangler-action v4.1.3 (GitHub retires Node 20 actions).
+- [trap] Git refuses `checkout master` anywhere while the quote-vault worktree holds it. Detach that worktree first, or merge from inside it with --ff-only.
+- [trap] Pushing a branch to master with a stale local master leaves unpushed commits on the old local master: check `git log origin/master..master` before any push.
+- [trap] `node --input-type=module -e "import '@neondatabase/serverless'"` only works from context-art-pulse (node_modules); from the repo root it fails with ERR_MODULE_NOT_FOUND.
+- [cmd] Set a secret without it reaching shell history: `read -rs 'T?name: ' && printf '%s' "$T" | gh secret set NAME -R owner/repo && unset T`.
+- [cmd] Watch a workflow run: `gh run watch <id> -R owner/repo --exit-status`; list: `gh run list -R owner/repo --workflow <file> --limit 3`.
+- [decision] Homepage cards live in thinkory deploy/homepage/services.yaml; CI copies them to the box only on a push to main touching deploy/homepage/.
