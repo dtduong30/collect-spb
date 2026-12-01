@@ -67,7 +67,8 @@ Additional:
 - Each watch logs: date + optional stars + optional short note; rewatches add entries.
 - No images at all.
 - Always dark, Letterboxd-style; accent **Letterboxd orange**.
-- Motion: light, Apple Notes-like.
+- Motion: light, Apple Notes-like — except the anime press reaction on primary actions (below).
+- Second visual reference (2026-12-01): finktheartist.tech/sakuga-vfx and its MIT component library Sakuga VFX. Keep dark + orange; take from it: uppercase monospace labels, thin-bordered stat tiles, outlined pill buttons, the anime press reaction, and its tabs and text input, recoloured to our palette.
 - Search: a box that filters the current list **and** a ⌘K palette for global search + commands.
 - Private mode: PIN lock; entry point is a 🔒 icon only, no text label.
 - Person page: name, aliases (mergeable), note, links, and their items split by status.
@@ -110,9 +111,14 @@ Unchanged from v1 §6.3–6.4 in mechanism: the UI reads only from Dexie; writes
 ### 6.4 Screens
 
 Visual language (all screens)
-- Always dark. Tokens: background `#14181c`, panel `#1b2026`, line `#2c3440`, text `#d8e0e8`, dim `#8899aa`, accent `#ff8000` (buttons, stars, selection). System font (SF). Numbers tabular.
+- Always dark. Tokens: background `#14181c`, panel `#1b2026`, line `#2c3440`, text `#d8e0e8`, dim `#8899aa`, accent `#ff8000` (buttons, stars, selection).
+- Type: titles and body in the system sans (SF). **Space Mono** (self-hosted woff2 in `public/fonts/`, SIL OFL, so it works offline) for every label, count, date and button text: uppercase, letter-spacing `.1em`–`.14em`, e.g. group headers `THÁNG 11`, tile labels `SẼ XEM`. Numbers tabular.
+- Tiles (iPhone home) and stat-like counts: 1 px `--line` border, radius 6 px, big mono number top-left, small mono uppercase label under it; the Sẽ xem tile's number in `--accent`.
+- Secondary buttons and chips: outlined pill (1 px border, radius 999 px), mono uppercase text. Accent-outlined when active.
+- Sakuga VFX components, vendored as files (MIT, `LICENSE` kept) from github.com/finktheartist/sakuga-vfx into `public/sakuga-vfx/`: `button.js` (primary actions: Lưu, Đã xem, Xem lại, Mở/Tìm on a site), `tabs.js` (the Thêm segmented control), `input.js` (the Thêm field and list search boxes). Not `rating.js` (whole stars only; ours needs halves) and none of the others. Recolour through `--sk-*` variables on `:root` so they read as part of the dark UI: ink/outline ≈ `--text`, card ≈ `--panel`, offset shadow and accent ≈ `--accent`; final values chosen by screenshot.
+- Our half-star `Stars` keeps Sakuga's look: thick outlined stars, filled `--accent`, a CSS spring pop (overshoot cubic-bezier, ~200 ms) on the star that was set.
 - No taglines, helper text, placeholders beyond a single word ("Tìm", "Tên hoặc link"), or secondary labels. Rows show title + at most one right-aligned value (stars, count, date).
-- Motion 150–250 ms: list→detail slide on iPhone, sheet slide-up for Thêm, fade for ⌘K; button press feedback. Honour `prefers-reduced-motion`.
+- Motion 150–250 ms: list→detail slide on iPhone, sheet slide-up for Thêm, fade for ⌘K; springy press (overshoot cubic-bezier) on our own buttons and rows. The Sakuga reaction (squash, burst, sound-effect lettering) only on the Sakuga primary buttons, tabs and input. Honour `prefers-reduced-motion` (Sakuga switches its effects off itself).
 - Touch targets ≥ 44 px; no horizontal scroll at 375 px.
 
 Layout
