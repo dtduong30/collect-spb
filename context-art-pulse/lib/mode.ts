@@ -31,7 +31,7 @@ export function touch() {
 }
 /** Call on visibilitychange/focus. */
 export function checkIdle() { if (state.unlocked && Date.now() - last > IDLE_MS) lock(); }
-function unlock() { state = { unlocked: true }; last = Date.now(); touch(); }
+function unlock() { last = Date.now(); set({ unlocked: true }); touch(); }
 // Changing the gate needs either no PIN yet or an unlocked session.
 async function mayChangeGate() { return state.unlocked || !(await db.meta.get('pin')); }
 export async function hasPin(): Promise<boolean> { return !!(await db.meta.get('pin')); }

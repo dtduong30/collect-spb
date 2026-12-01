@@ -1,5 +1,7 @@
 import type { Item, WatchLog, Person, Tag, SavedFilter, FilterQuery } from './types';
 import { fold } from './fold';
+import { siteOf } from './parse';
+import { similar } from './names';
 
 // --- Store type ---
 
@@ -108,7 +110,7 @@ export function diary(s: Store, vis: (it: Item) => boolean): DiaryGroup[] {
 // --- sitesByTag ---
 
 export function sitesByTag(s: Store, vis: (it: Item) => boolean): { tag: Tag | null; sites: Item[] }[] {
-  const live = s.items.filter(vis).filter((i) => !i.archived);
+  const live = s.items.filter(vis).filter((i) => i.kind === 'site' && !i.archived && !i.deletedAt);
   const groups = new Map<string, { tag: Tag | null; sites: Item[] }>();
   const untagged: Item[] = [];
   for (const item of live) {
@@ -189,4 +191,50 @@ export function filmHosts(s: Store): Set<string> {
     try { hosts.add(new URL(it.url).hostname.replace(/^www\./, '')); } catch { /* not a url */ }
   }
   return hosts;
+}
+
+// --- reviewQueue ---
+
+/** Triage queue: items with review === true (not archived/deleted), grouped by host via siteOf(url).key, oldest addedAt first. */
+export function reviewQueue(s: Store, vis: (it: Item) => boolean): Item[] {
+  const live = s.items.filter(vis).filter((i) => !i.archived && !i.deletedAt && i.review);
+  const groups = new Map<string, Item[]>();
+  for (const it of live) {
+    const k = it.url ? siteOf(it.url).key : '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(it);
+  }
+  const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const byAddedAsc = (a: Item, b: Item) => new Date(a.addedAt).getTime() - new Date(b.addedAt).getTime();
+  return sorted.flatMap(([, arr]) => arr.sort(byAddedAsc));
+}
+
+// --- suggestPeople ---
+
+/** People whose name/alias tokens appear in the folded source line, or whose name matches a 2-token window of it. */
+export function suggestPeople(raw: string, people: Person[]): Person[] {
+  const lineTokens = (fold(raw).match(/[\p{L}\p{N}]+/gu) || []).map((t) => t.toLowerCase());
+  const lineSet = new Set(lineTokens);
+  const windows: string[] = [];
+  for (let i = 0; i + 1 < lineTokens.length; i++) windows.push(lineTokens[i] + ' ' + lineTokens[i + 1]);
+  const out: Person[] = [];
+  const seen = new Set<string>();
+  for (const p of people) {
+    if (p.deletedAt || p.mergedInto) continue;
+    if (seen.has(p.id)) continue;
+    const nameStrings = [p.name, ...p.aliases];
+    let matched = false;
+    for (const nameStr of nameStrings) {
+      if (matched) break;
+      const nameTokens = (fold(nameStr).match(/[\p{L}\p{N}]+/gu) || []).map((t) => t.toLowerCase());
+      if (nameTokens.length > 0 && nameTokens.every((t: string) => lineSet.has(t))) { matched = true; break; }
+      for (const w of windows) {
+        if (similar(w, nameStr) >= 0.72) { matched = true; break; }
+        for (const t of nameTokens) if (similar(w, t) >= 0.72) { matched = true; break; }
+        if (matched) break;
+      }
+    }
+    if (matched) { out.push(p); seen.add(p.id); if (out.length >= 4) break; }
+  }
+  return out;
 }

@@ -1,0 +1,18 @@
+/* Thêm: bottom sheet on phones, centered card on desktop. Sakuga elements are styled only through --sk-* vars. */
+.add-dlg { width: min(460px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text);
+  padding: 22px 20px 20px; display: none; }
+.add-dlg[open] { display: grid; gap: 22px; animation: add-in 220ms var(--spring); }
+.add-dlg::backdrop { background: rgba(10, 12, 15, .8); backdrop-filter: blur(6px); }
+.add-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.add-actions .pill { min-height: 40px; }
+/* the primary button reads as primary: filled accent */
+.add-save { --sk-card: var(--accent); --sk-ink: var(--on-accent); --sk-sh: 4px 5px 0 #7a3d00; }
+@keyframes add-in { from { transform: translateY(12px) scale(.98); opacity: 0; } }
+
+@media (max-width: 899.98px) {
+  .add-dlg { width: 100%; max-width: none; margin: auto 0 0; border-radius: 18px 18px 0 0; border-bottom: 0;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .add-dlg[open] { animation: add-up 220ms ease-out; }
+  @keyframes add-up { from { transform: translateY(100%); } }
+}
+.add-dlg sakuga-input { --sk-input-width: 100%; display: block; }

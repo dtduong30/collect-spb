@@ -1,0 +1,17 @@
+.lst { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 120px; }
+.lst-top { display: flex; gap: 10px; align-items: center; }
+.lst-search { flex: 1; min-width: 0; }
+.lst-filter { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.lst-filter[aria-expanded='true'] { border-color: var(--accent); color: var(--accent); }
+
+.lst-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lst-chips > .label { color: var(--dim); }
+.lst-chips .pill { min-height: 30px; }
+
+.lst-dead { opacity: .45; }
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: none; }
+}
+.lst .row.picked { background: var(--line); box-shadow: inset 3px 0 0 var(--accent); }
+.lst .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

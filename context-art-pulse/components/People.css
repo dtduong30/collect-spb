@@ -1,0 +1,7 @@
+.ppl { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 120px; }
+.ppl .row { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.ppl .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppl .row .ppl-n { color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.ppl .row:active { background: var(--panel); }
+
+@media (prefers-reduced-motion: reduce) { .ppl .row { transition: none; } }

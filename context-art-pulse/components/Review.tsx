@@ -1,0 +1,226 @@
+'use client';
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { getSnapshot, subscribe, visible } from '@/lib/mode';
+import { reviewQueue, suggestPeople, titleOf, type Store } from '@/lib/views';
+import { archive, editItem, triage } from '@/lib/actions';
+import './Review.css';
+
+export type ReviewProps = {
+  store: Store;
+  onDone(): void;
+  onAddPerson(itemId: string, personId: string): Promise<void>;
+};
+
+type Action = 'keep' | 'watched' | 'dead' | 'later';
+type Fly = { id: string; dir: 'left' | 'right' };
+
+const SWIPE = 80;   // px past which a swipe commits
+const FLY_MS = 190; // let the fly-out play before the card changes
+
+export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
+  // re-render on 🔒 changes so `visible` filters private items live
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  const queue = reviewQueue(store, visible);
+  const [cursor, setCursor] = useState(0);
+  const card = queue.length ? queue[cursor % queue.length] : undefined;
+
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [flying, setFlying] = useState<Fly | null>(null);
+
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const dragRef = useRef(0);
+  const draggingRef = useRef(false);
+
+  const cardId = card?.id;
+  // reset per-card transient state when the card changes
+  useEffect(() => {
+    setEditing(false);
+    setDragX(0);
+    setDragging(false);
+    setFlying(null);
+    dragRef.current = 0;
+    draggingRef.current = false;
+    startRef.current = null;
+  }, [cardId]);
+
+  // nothing left to triage: leave the screen
+  useEffect(() => {
+    if (queue.length === 0) onDone();
+  }, [queue.length, onDone]);
+
+  const fireAction = (action: Action) => {
+    if (!card) return;
+    if (action === 'later') setCursor((c) => c + 1); // item stays in queue; show the next
+    void triage(card.id, action);
+  };
+
+  const archiveDead = () => {
+    const ids = queue.filter((i) => i.linkState === 'dead').map((i) => i.id);
+    if (ids.length) void archive(ids);
+  };
+
+  // keys 1-4 (desktop)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (editing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest('input, textarea, [contenteditable="true"]')) return;
+      const map: Record<string, Action> = { '1': 'keep', '2': 'watched', '3': 'dead', '4': 'later' };
+      const action = map[e.key];
+      if (action && card) { e.preventDefault(); fireAction(action); }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  });
+
+  // swipe (touch / pointer)
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (flying) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('button, a, input, textarea')) return; // let controls handle their own taps
+    startRef.current = { x: e.clientX, y: e.clientY };
+    dragRef.current = 0;
+    draggingRef.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = startRef.current;
+    if (!s || flying) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (!draggingRef.current) {
+      if (Math.abs(dx) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { startRef.current = null; return; } // vertical: let the page scroll
+      draggingRef.current = true;
+      setDragging(true);
+    }
+    dragRef.current = dx;
+    setDragX(dx);
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    startRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    setDragging(false);
+    const dx = dragRef.current;
+    dragRef.current = 0;
+    setDragX(0);
+    if (Math.abs(dx) >= SWIPE && card) {
+      const dir = dx < 0 ? 'left' : 'right';
+      setFlying({ id: card.id, dir });
+      const action: Action = dir === 'left' ? 'dead' : 'keep';
+      window.setTimeout(() => fireAction(action), FLY_MS);
+    }
+  };
+
+  const cancelDrag = () => {
+    startRef.current = null;
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    dragRef.current = 0;
+    setDragging(false);
+    setDragX(0);
+  };
+
+  const raw = card?.sources?.[0]?.raw ?? '';
+  const suggestions = card
+    ? suggestPeople(raw, [...store.people.values()]).filter((p) => !card.people.includes(p.id))
+    : [];
+
+  const saveTitle = async () => {
+    if (!card) return;
+    const t = draft.trim();
+    if (t && t !== titleOf(card)) await editItem(card.id, { title: t });
+    setEditing(false);
+  };
+
+  const flyClass = flying && card && flying.id === card.id ? ` rv-fly-${flying.dir}` : '';
+  const cardClass = `rv-card${dragging ? ' rv-drag' : ''}${flyClass}`;
+
+  return (
+    <section className="rv">
+      <header className="rv-head">
+        <span className="rv-count">{queue.length}</span>
+        <button type="button" className="pill rv-arch" onClick={archiveDead}>Lưu trữ</button>
+      </header>
+
+      <div className="rv-stage">
+        {card && (
+          <div
+            key={card.id}
+            className={cardClass}
+            style={dragging ? { transform: `translateX(${dragX}px)` } : undefined}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={cancelDrag}
+          >
+            {editing ? (
+              <input
+                className="rv-title-edit"
+                value={draft}
+                autoFocus
+                autoComplete="off"
+                enterKeyHint="done"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); void saveTitle(); }
+                  else if (e.key === 'Escape') { e.preventDefault(); setEditing(false); }
+                }}
+                onBlur={() => void saveTitle()}
+              />
+            ) : (
+              <button
+                type="button"
+                className="rv-title"
+                onClick={() => { setDraft(titleOf(card)); setEditing(true); }}
+              >
+                {titleOf(card)}
+              </button>
+            )}
+
+            {raw && <div className="rv-src">{raw}</div>}
+
+            {suggestions.length > 0 && (
+              <div className="rv-people">
+                {suggestions.map((p) => (
+                  <button key={p.id} type="button" className="pill" onClick={() => void onAddPerson(card.id, p.id)}>
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {card.url && (
+              <a className="rv-open pill" href={card.url} target="_blank" rel="noopener noreferrer">Mở link</a>
+            )}
+
+            <div className="rv-acts">
+              <button type="button" className="rv-act" onClick={() => fireAction('keep')}>
+                <span className="rv-key" aria-hidden="true">1</span>Giữ
+              </button>
+              <button type="button" className="rv-act" onClick={() => fireAction('watched')}>
+                <span className="rv-key" aria-hidden="true">2</span>Đã xem
+              </button>
+              <button type="button" className="rv-act" onClick={() => fireAction('dead')}>
+                <span className="rv-key" aria-hidden="true">3</span>Chết
+              </button>
+              <button type="button" className="rv-act" onClick={() => fireAction('later')}>
+                <span className="rv-key" aria-hidden="true">4</span>Để sau
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

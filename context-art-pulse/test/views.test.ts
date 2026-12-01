@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -150,6 +150,7 @@ describe('views.sitesByTag', () => {
       makeItem('i1', { kind: 'site', tags: ['t1', 't2'] }),
       makeItem('i2', { kind: 'site' }), // untagged
       makeItem('i3', { kind: 'site', tags: ['t1'] }),
+      makeItem('w1', { kind: 'watch', tags: ['t1'] }), // a film with the same tag is not a site
     ]);
     s.tags.set('t1', { ...base, id: 't1', name: 'Tag 1', aliases: [], mergedInto: null });
     s.tags.set('t2', { ...base, id: 't2', name: 'Tag 2', aliases: [], mergedInto: null });
@@ -282,5 +283,59 @@ describe('views.filmHosts', () => {
     const hosts = filmHosts(s);
     expect(hosts.has('example.com')).toBe(true);
     expect(hosts.size).toBe(1);
+  });
+});
+
+describe('views.reviewQueue', () => {
+  it('groups by host, oldest first', () => {
+    const s = makeStore([
+      makeItem('i1', { review: true, url: 'https://a.com/x', addedAt: '2026-01-02T00:00:00Z' }),
+      makeItem('i2', { review: true, url: 'https://a.com/y', addedAt: '2026-01-01T00:00:00Z' }),
+      makeItem('i3', { review: true, url: 'https://b.com/z', addedAt: '2026-01-03T00:00:00Z' }),
+      makeItem('i4', { review: true, addedAt: '2026-01-04T00:00:00Z' }), // no url -> group ''
+      makeItem('i5', { review: true, url: 'https://b.com/w', addedAt: '2026-01-05T00:00:00Z' }), // b.com size 2
+      makeItem('i6', { review: false, url: 'https://a.com/q', addedAt: '2026-01-06T00:00:00Z' }), // not in queue
+      makeItem('i7', { review: true, url: 'https://a.com/r', addedAt: '2026-01-07T00:00:00Z', archived: true }), // archived
+      makeItem('i8', { review: true, url: 'https://a.com/s', addedAt: '2026-01-08T00:00:00Z', deletedAt: '2026-01-09T00:00:00Z' }), // deleted
+    ]);
+    const q = reviewQueue(s, allVis);
+    // groups: a.com [i2, i1], b.com [i3, i5], '' [i4] — sizes 2, 2, 1
+    expect(q.map((x) => x.id)).toEqual(['i2', 'i1', 'i3', 'i5', 'i4']);
+  });
+  it('excludes private items when locked', () => {
+    const s = makeStore([
+      makeItem('i1', { review: true, private: true, url: 'https://a.com/x' }),
+      makeItem('i2', { review: true, url: 'https://a.com/y' }),
+    ]);
+    const lockedVis = (it: Item) => !it.deletedAt && !it.private;
+    expect(reviewQueue(s, lockedVis).map((x) => x.id)).toEqual(['i2']);
+  });
+});
+
+describe('views.suggestPeople', () => {
+  it('finds "Blake Blossom" from "b;lake johnny sins" and "Johnny Sins"', () => {
+    const people: Person[] = [
+      { ...base, id: 'p_blake', name: 'Blake Blossom', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p_johnny', name: 'Johnny Sins', aliases: [], mergedInto: null, note: '', links: [], private: false },
+    ];
+    const out = suggestPeople('b;lake johnny sins', people);
+    expect(out.map((p) => p.name)).toEqual(['Blake Blossom', 'Johnny Sins']);
+  });
+  it('matches an alias token', () => {
+    const people: Person[] = [
+      { ...base, id: 'p1', name: 'Mia Jones', aliases: ['mia j'], mergedInto: null, note: '', links: [], private: false },
+    ];
+    expect(suggestPeople('mia j does stuff', people).map((p) => p.id)).toEqual(['p1']);
+  });
+  it('returns at most 4 and skips merged/deleted people', () => {
+    const people: Person[] = [
+      { ...base, id: 'p1', name: 'a b', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p2', name: 'a c', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p3', name: 'a d', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p4', name: 'a e', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p5', name: 'a f', aliases: [], mergedInto: null, note: '', links: [], private: false },
+      { ...base, id: 'p6', name: 'a g', aliases: [], mergedInto: 'p1', note: '', links: [], private: false },
+    ];
+    expect(suggestPeople('a b a c a d a e a f a g', people).map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
   });
 });

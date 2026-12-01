@@ -1,0 +1,13 @@
+.dia { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 120px; }
+.dia-group { display: flex; flex-direction: column; gap: 6px; }
+.dia-month { padding: 4px 16px; }
+
+.dia .row { align-items: center; gap: 12px; padding: 6px 16px; border-bottom: none; }
+.dia .row:not(:last-child) { border-bottom: 1px solid var(--line); }
+.dia-day { width: 34px; font-family: var(--mono); font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.dia .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dia-re { color: var(--accent); font-size: 12px; letter-spacing: -.04em; margin-left: 4px; }
+
+.dia .row .stars { margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) { .dia .row { transition: none; } }

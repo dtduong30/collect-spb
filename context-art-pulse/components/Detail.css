@@ -1,0 +1,32 @@
+.dt { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 120px; }
+.dt-head { padding: 0 16px; }
+.dt-title { font-size: 28px; letter-spacing: -.02em; }
+.dt-title-input { font: inherit; font-size: 28px; letter-spacing: -.02em; width: 100%; border: 0; background: transparent; color: inherit; outline: 0; padding: 0; }
+
+.dt-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.dt-format { color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.dt-actions { display: flex; gap: 10px; padding: 0 16px; align-items: center; }
+.dt-pri { color: var(--accent); border-color: var(--accent); }
+.dt-link { text-decoration: none; min-height: 40px; }
+.dt-actions .im-trigger { margin-left: auto; }
+
+.dt-section { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.dt-section .label { margin-right: 10px; }
+
+.dt-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.dt-pill { min-height: 30px; }
+
+.dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 15px; line-height: 1.5; padding: 8px 0; }
+
+.dt-log { padding: 0; border-bottom: none; }
+.dt-log-date { color: var(--dim); width: 88px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.dt-log-stars { margin-left: auto; }
+.dt-log-re { color: var(--accent); font-size: 12px; margin-left: 4px; }
+
+.dt-note-page { flex: 1; min-height: 0; }
+.dt-note-body { width: 100%; }
+.dt-full-note { width: 100%; min-height: 400px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 15px; line-height: 1.7; padding: 8px 0; outline: 0; }
+
+.dt-watch .Stars, .dt-site .Stars { margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) { .dt-row, .dt-section { transition: none; } }

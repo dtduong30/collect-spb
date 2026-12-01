@@ -1,0 +1,37 @@
+.stars { display: inline-flex; flex: none; gap: 1px; align-items: center; position: relative; }
+.stars.ro .st { width: 13px; height: 13px; }
+.stars:not(.ro) { gap: 4px; padding: 6px 0; touch-action: none; cursor: pointer; }
+.stars:not(.ro) .st { width: 30px; height: 30px; }
+.st { overflow: visible; transform-origin: 50% 55%; }
+.stars.ro .st.empty { display: none; }
+.st-outline {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.st-fill {
+  fill: var(--accent);
+  stroke: none;
+}
+.stars.ro .st-outline { stroke: var(--dim); }
+
+/* read-only: dim outline when empty */
+.stars.ro .st-outline { opacity: 1; }
+.stars .st.empty .st-outline { stroke: var(--dim); opacity: 0.6; }
+.stars .st.full .st-outline { stroke: var(--accent); }
+.stars .st.half .st-outline { stroke: var(--accent); opacity: 0.5; }
+
+/* spring pop on the star just set */
+.st.pop { animation: st-pop 250ms var(--spring) both; }
+
+@keyframes st-pop {
+  from { transform: scale(1); }
+  50% { transform: scale(1.35); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st.pop .st-outline, .st.pop .st-fill { animation: none; }
+}

@@ -4,8 +4,9 @@ import { db } from '../lib/local';
 import {
   addEntry, today, markWatched, setRating, setStatus, setKind,
   addTag, removeTag, setPrivate, archive, restore, remove,
-  triage, mergePeople, saveFilter,
+  triage, mergePeople, saveFilter, editItem, editPerson, addPerson,
 } from '../lib/actions';
+import { canonUrl } from '../lib/parse';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, kind: 'watch', title: id, url: null, urlCanon: null, private: false, tags: [], people: [], note: '', archived: false, sources: [], addedAt: '2026-01-01T00:00:00Z', format: null, code: null, status: null, rating: null, keyword: null, linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
@@ -364,5 +365,27 @@ describe('saveFilter', () => {
     expect(f!.name).toBe('My filter');
     expect(f!.private).toBe(false);
     expect(f!.query).toEqual({ kind: 'watch', status: 'later' });
+  });
+});
+describe('editItem / editPerson', () => {
+  it('a new url recomputes urlCanon; an empty url clears both', async () => {
+    await db.items.put(item('e1', { kind: 'site', url: null, urlCanon: null }));
+    await editItem('e1', { url: 'https://www.Ex1.test/a/?utm_source=x' });
+    expect(await db.items.get('e1')).toMatchObject({ url: 'https://www.Ex1.test/a/?utm_source=x', urlCanon: canonUrl('https://ex1.test/a') });
+    await editItem('e1', { url: '  ', title: 'Rophim' });
+    expect(await db.items.get('e1')).toMatchObject({ url: null, urlCanon: null, title: 'Rophim' });
+  });
+  it('editPerson writes note and links', async () => {
+    await db.people.put({ id: 'p_x', name: 'X', aliases: [], mergedInto: null, note: '', links: [], private: false, updatedAt: '', deletedAt: null, seq: 0 });
+    await editPerson('p_x', { note: 'n', links: ['https://ex1.test/x'] });
+    expect(await db.people.get('p_x')).toMatchObject({ note: 'n', links: ['https://ex1.test/x'] });
+  });
+});
+
+describe('addPerson', () => {
+  it('adds once, never twice', async () => {
+    await db.items.put(item('ap1', { people: [] }));
+    await addPerson('ap1', 'p_a'); await addPerson('ap1', 'p_a');
+    expect((await db.items.get('ap1'))!.people).toEqual(['p_a']);
   });
 });

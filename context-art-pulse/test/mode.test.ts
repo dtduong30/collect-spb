@@ -28,6 +28,15 @@ describe('mode', () => {
     expect(await unlockWithPin('1234')).toBe(true);
     expect(getSnapshot().unlocked).toBe(true);
   });
+  it('unlocking notifies subscribers (the UI re-renders)', async () => {
+    let calls = 0;
+    const off = subscribe(() => calls++);
+    expect(await unlockWithPin('1234')).toBe(true);
+    expect(calls).toBe(1);
+    expect(getSnapshot().unlocked).toBe(true);
+    off();
+  });
+
   it('rejects bad PIN formats', async () => {
     for (const p of ['123', '1234567', 'abcd']) await expect(setPin(p)).rejects.toThrow();
   });

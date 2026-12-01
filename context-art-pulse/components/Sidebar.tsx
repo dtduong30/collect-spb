@@ -1,0 +1,47 @@
+'use client';
+import type { Counts } from '@/lib/views';
+import type { SavedFilter } from '@/lib/types';
+import type { ListWhich } from '@/lib/route';
+
+export const LIST_NAME: Record<Exclude<ListWhich, { filter: string }>, string> = {
+  later: 'Sẽ xem', watching: 'Đang xem', done: 'Đã xem', site: 'Site', person: 'Diễn viên', note: 'Note', review: 'Dọn',
+};
+
+const same = (a: ListWhich, b: ListWhich) => (typeof a === 'string' ? a === b : typeof b !== 'string' && a.filter === b.filter);
+
+type Props = {
+  counts: Counts; filters: SavedFilter[]; active: ListWhich; unlocked: boolean;
+  onOpen: (w: ListWhich) => void; onAdd: () => void; onPalette: () => void; onLock: () => void;
+};
+
+/** Desktop left column: counts per status and kind, saved filters, 🔒 at the bottom. */
+export default function Sidebar({ counts, filters, active, unlocked, onOpen, onAdd, onPalette, onLock }: Props) {
+  const row = (w: ListWhich, name: string, n: number) => (
+    <button key={typeof w === 'string' ? w : 'f:' + w.filter} type="button" className="nav" aria-current={same(w, active) ? 'page' : undefined} onClick={() => onOpen(w)}>
+      <span>{name}</span><span className="n">{n}</span>
+    </button>
+  );
+  return (
+    <nav className="side">
+      <div className="brandrow">
+        <b className="brand">art-pulse</b>
+        <span className="tools">
+          <button type="button" className="icon" onClick={onPalette} aria-label="⌘K">⌘K</button>
+          <button type="button" className="icon plus" onClick={onAdd} aria-label="+">+</button>
+        </span>
+      </div>
+      {counts.review > 0 && row('review', LIST_NAME.review, counts.review)}
+      {row('later', LIST_NAME.later, counts.later)}
+      {row('watching', LIST_NAME.watching, counts.watching)}
+      {row('done', LIST_NAME.done, counts.done)}
+      <div className="gap" />
+      {row('site', LIST_NAME.site, counts.site)}
+      {row('person', LIST_NAME.person, counts.person)}
+      {row('note', LIST_NAME.note, counts.note)}
+      {filters.length > 0 && <div className="gap" />}
+      {filters.map((f) => row({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}
+      <div className="grow" />
+      <button type="button" className={'icon lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? '🔓' : '🔒'}</button>
+    </nav>
+  );
+}

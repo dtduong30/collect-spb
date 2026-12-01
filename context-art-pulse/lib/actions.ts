@@ -426,3 +426,26 @@ export async function saveFilter(name: string, query: FilterQuery, isPrivate: bo
   });
   return filterId;
 }
+export type ItemEdit = Partial<Pick<Item, 'title' | 'note' | 'keyword' | 'url' | 'format'>>;
+/** Inline edits from Detail / Dọn. A new url recomputes urlCanon; an empty url clears both. */
+export async function editItem(id: string, patch: ItemEdit): Promise<void> {
+  await update('items', id, (cur) => {
+    const next = { ...cur, ...patch };
+    if ('url' in patch) {
+      const url = patch.url?.trim() || null;
+      next.url = url;
+      next.urlCanon = url ? canonUrl(url) : null;
+    }
+    return next;
+  });
+}
+
+export type PersonEdit = Partial<Pick<Person, 'name' | 'note' | 'links' | 'aliases'>>;
+export async function editPerson(id: string, patch: PersonEdit): Promise<void> {
+  await update('people', id, (cur) => ({ ...cur, ...patch }));
+}
+
+/** Dọn: attach a suggested person to an item (no duplicates). */
+export async function addPerson(itemId: string, personId: string): Promise<void> {
+  await update('items', itemId, (cur) => (cur.people.includes(personId) ? undefined : { ...cur, people: [...cur.people, personId] }));
+}
