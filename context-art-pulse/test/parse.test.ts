@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fold, key } from '../lib/fold';
-import { canonUrl, inboxReason, parseLine, siteOf, type RawLine } from '../lib/parse';
+import { canonUrl, parseLine, siteOf, type RawLine } from '../lib/parse';
 
 const line = (t: string, o: Partial<RawLine> = {}): RawLine => ({ src: 'notepad-a', grp: 'main', nsfw: null, tags: [], t, ...o });
 const p = (t: string, o: Partial<RawLine> = {}) => parseLine(line(t, o));
@@ -23,10 +23,6 @@ describe('parseLine', () => {
   it('label url', () => {
     expect(p('Rainy day clip https://ex1.test/v/3')).toMatchObject({ kind: 'video', title: 'Rainy day clip', url: 'https://ex1.test/v/3' });
     expect(p('Rainy day clip - link: https://ex1.test/v/4').title).toBe('Rainy day clip');
-  });
-  it('inbox: maybe a person name, title to look up', () => {
-    expect(inboxReason(p('https://ex1.test/v/6 - lena brook'))).toBe('Có phải tên người?');
-    expect(inboxReason(p('Some film to find', { grp: 'Context tìm sau' }))).toBe('Tiêu đề cần tìm');
   });
   it('url - person, tag', () => {
     const d = p('https://ex1.test/v/2 - Jane Roe, vu to');
@@ -58,19 +54,12 @@ describe('parseLine', () => {
     expect(p('just some words').secret).toBe(false);
     expect(p('abcdefghij').secret).toBe(false);
   });
-  it('GirlsDoPorn needs a decision', () => {
-    expect(inboxReason(p('girlsdoporn e123 clip'))).toBe('Cần bạn quyết');
-  });
   it('junk lines', () => {
     for (const t of ['', '   ', '-', 'x'.repeat(2000)]) expect(() => p(t)).not.toThrow();
     for (const t of ['-', 'x'.repeat(2000)]) {
       const d = p(t);
       expect(d.kind).toBe('note');
-      expect(inboxReason(d)).toBe('Không rõ là gì');
     }
-  });
-  it('bare link without description goes to inbox', () => {
-    expect(inboxReason(p('https://ex1.test/v/9f8e7d6c5b4a3'))).toBe('Link chưa có mô tả');
   });
   it('person name line', () => {
     expect(p('Jane Roe')).toMatchObject({ kind: 'person', people: ['Jane Roe'] });

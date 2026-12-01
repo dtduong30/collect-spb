@@ -1,9 +1,11 @@
-// Port of build() from docs/superpowers/specs/art-pulse-prototype/parse.js: dedupe lines into items, people, tags, sites.
+// v2 build: raw notepad/Discord lines + Notion rows → Item[], WatchLog[], Person[], Tag[] + reconciling report.
+// Pure function, no database, no network. `importId` and the name-merging (bump) approach are kept from v1.
 import { createHash } from 'node:crypto';
 import { key } from './fold';
-import { canonUrl, inboxReason, itemKey, parseLine, siteOf, tagGroup, PERF_THREADS, type Draft, type RawLine } from './parse';
-import type { Item, Kind, Person, Tag } from './types';
-import { collectionId, personId, siteId, suggestPairs, tagId, type Suggestion } from './names';
+import { canonUrl, itemKey, parseLine, PERF_THREADS, PROFILE_HOSTS, siteOf, type Draft, type RawLine } from './parse';
+import { NotionRow } from './notion';
+import type { Format, Item, Kind, Person, Tag, WatchLog, WatchStatus } from './types';
+import { personId, tagId } from './names';
 export { collectionId, personId, siteId, similar, suggestPairs, tagId, type Suggestion } from './names';
 
 const B32 = '0123456789abcdefghjkmnpqrstvwxyz'; // Crockford
@@ -20,84 +22,261 @@ function importId(k: string): string {
 }
 
 
-type Named = { id: string; name: string; spellings: Set<string> };
+type Named = { id: string; name: string; spellings: Set<string>; links: Set<string>; private: boolean };
 const nonAscii = /[^\x00-\x7f]/;
-function bump(map: Map<string, Named>, idOf: (n: string) => string, name: string): string | null {
-  if (!key(name)) return null;
-  const id = idOf(name);
-  const cur = map.get(id) || { id, name, spellings: new Set<string>() };
-  if (nonAscii.test(name) && !nonAscii.test(cur.name)) cur.name = name; // prefer the spelling with diacritics
-  cur.spellings.add(name);
-  map.set(id, cur);
-  return id;
-}
 
-export type BuildResult = {
-  items: Item[]; people: Person[]; tags: Tag[]; suggestions: Suggestion[];
-  stats: { lines: number; items: number; merged: number; inbox: Record<string, number>; people: number; tags: number };
-  links: { discordPosts: { itemId: string; channelId: string; threadId: string }[]; personThreads: { personId: string; threadId: string }[] };
+export type BuildReport = {
+  sourceLines: number;
+  notionRows: number;
+  items: Record<Kind, number>;
+  watchByStatus: Record<WatchStatus, number>;
+  people: number;
+  personLinks: number;
+  tags: number;
+  merged: number;
+  skippedSecret: { raw: string; group: string }[];
 };
 
-export function build(raw: RawLine[], now: Date): BuildResult {
+export type BuildResult = {
+  items: Item[];
+  watchLogs: WatchLog[];
+  people: Person[];
+  tags: Tag[];
+  report: BuildReport;
+};
+
+// ---------------------------------------------------------------------------
+// Core helpers
+// ---------------------------------------------------------------------------
+
+const mapDraftStatus = (s: Draft['status']): WatchStatus => {
+  if (s === 'Sẽ xem') return 'later';
+  if (s === 'Đang xem') return 'watching';
+  if (s === 'Đã xem') return 'done';
+  return 'later';
+};
+
+const isModelPage = (u: string): boolean => {
+  try {
+    const p = new URL(u).pathname.replace(/\/$/, '');
+    return p.split('/').filter(Boolean).length === 1 && !p.includes('/post/');
+  } catch { return false; };
+};
+
+const titleCaseOf = (s: string): string => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
+export function build(raw: RawLine[], notion: NotionRow[], now: Date): BuildResult {
   const updatedAt = now.toISOString();
-  const drafts: { d: Draft; k: string; addedAt: string }[] = [];
+  const drafts: { d: Draft; r: RawLine; addedAt: string }[] = [];
   const byKey = new Map<string, (typeof drafts)[number]>();
-  const links: BuildResult['links'] = { discordPosts: [], personThreads: [] };
-  const threads = new Map<string, string>();
   let merged = 0;
+  const skippedSecret: { raw: string; group: string }[] = [];
 
   raw.forEach((r, pos) => {
-    if (r.perfThread && r.threadId && PERF_THREADS.has(r.grp)) threads.set(personId(r.grp), r.threadId);
     const t = (r.t || '').trim();
     if (!t || /^(close tab|=+)$/i.test(t)) return;
     const d = parseLine(r);
     d.sources[0].pos = pos;
+
+    if (d.secret) {
+      skippedSecret.push({ raw: t, group: r.grp });
+      return;
+    }
+
     const k = itemKey(d);
-    // notepad lines have no time: file order, a later line counts as newer
     const addedAt = new Date(d.ts ? new Date(d.ts).getTime() : now.getTime() - (raw.length - pos) * 1000).toISOString();
-    if (r.film && r.threadId && r.channelId) links.discordPosts.push({ itemId: importId(k), channelId: r.channelId, threadId: r.threadId });
     const prev = byKey.get(k);
     if (prev) {
       merged++;
-      const p = prev.d;
-      p.sources.push(...d.sources); p.tags.push(...d.tags); p.people.push(...d.people);
-      p.status ||= d.status; p.secret ||= d.secret; p.flag ||= d.flag;
+      prev.d.sources.push(...d.sources);
+      prev.d.tags.push(...d.tags);
+      prev.d.people.push(...d.people);
+      prev.d.status ||= d.status;
+      prev.d.secret ||= d.secret;
       return;
     }
-    const e = { d, k, addedAt };
-    byKey.set(k, e); drafts.push(e);
+    const entry: { d: Draft; r: RawLine; addedAt: string } = { d, r, addedAt };
+    byKey.set(k, entry); drafts.push(entry);
   });
 
-  const people = new Map<string, Named>(), tags = new Map<string, Named>();
-  const items: Item[] = [];
-  for (const { d, k, addedAt } of drafts) {
-    const peopleIds = [...new Set(d.people.map((p) => bump(people, personId, p)).filter((x): x is string => !!x))];
-    const tagIds = [...new Set(d.tags.map((t) => bump(tags, tagId, t)).filter((x): x is string => !!x))];
-    if (d.kind === 'person') continue; // bare "Jane Roe" lines become people, not items
-    items.push({
-      id: importId(k), kind: d.kind as Kind,
-      title: d.title, url: d.url || null, urlCanon: d.url ? canonUrl(d.url) : null, code: d.code || null,
-      private: d.secret, tags: tagIds, people: peopleIds, note: d.note || '', archived: false, sources: d.sources,
-      addedAt, format: null, status: null, rating: null, keyword: null,
+  const peopleMap = new Map<string, Named>();
+  const tagsMap = new Map<string, Named>();
+  let personLinks = 0;
+  const pendingLogs: { itemId: string; watchedOn: string; rating: number | null }[] = [];
+
+  const bumpPerson = (name: string, nsfw: boolean): string | null => {
+    if (!key(name)) return null;
+    const id = personId(name);
+    const cur = peopleMap.get(id) || { id, name, spellings: new Set<string>(), links: new Set<string>(), private: nsfw };
+    if (nonAscii.test(name) && !nonAscii.test(cur.name)) cur.name = name;
+    cur.spellings.add(name);
+    if (nsfw) cur.private = true;
+    peopleMap.set(id, cur);
+    return id;
+  };
+
+  const bumpTag = (name: string): string | null => {
+    if (!key(name)) return null;
+    const id = tagId(name);
+    const cur = tagsMap.get(id) || { id, name, spellings: new Set<string>(), links: new Set<string>(), private: false };
+    if (nonAscii.test(name) && !nonAscii.test(cur.name)) cur.name = name;
+    cur.spellings.add(name);
+    tagsMap.set(id, cur);
+    return id;
+  };
+
+  const makeLog = (itemId: string, watchedOn: string, rating: number | null): WatchLog => ({
+    id: 'l_' + itemId, itemId, watchedOn, rating, rewatch: false, note: '',
+    updatedAt, deletedAt: null, seq: 0,
+  });
+
+  type ProtoItem = Item & { mergeKey: string; isNotion: boolean; watchedOn: string | null };
+  const protos: ProtoItem[] = [];
+
+  for (const { d, r, addedAt } of drafts) {
+    const peopleIds = d.people.map((p) => bumpPerson(p, d.nsfw)).filter((x): x is string => !!x);
+    const tagNames = d.kind === 'film' ? d.tags.filter((t) => t !== 'phim bộ' && t !== 'phim lẻ') : d.tags;
+    const tagIds = tagNames.map((t) => bumpTag(t)).filter((x): x is string => !!x);
+
+    if (d.kind === 'person') continue;
+
+    if (r.perfThread && PERF_THREADS.has(r.grp) && d.url) {
+      const h = siteOf(d.url).domain;
+      if (PROFILE_HOSTS.test(h) || isModelPage(d.url)) {
+        const pid = personId(titleCaseOf(r.grp));
+        peopleMap.get(pid)!.links.add(d.url);
+        personLinks++;
+        continue;
+      }
+    }
+
+    let kind: Kind;
+    let format: Format | null = null;
+    let keyword: string | null = null;
+    let code: string | null = d.code || null;
+
+    switch (d.kind) {
+      case 'video':
+      case 'code':
+      case 'query': kind = 'watch'; format = 'clip'; break;
+      case 'film': kind = 'watch'; format = d.tags.includes('phim bộ') ? 'series' : 'film'; break;
+      case 'folder': kind = 'watch'; format = 'folder'; break;
+      case 'site': kind = 'site'; keyword = d.url ? null : d.title; break;
+      case 'note': kind = 'note'; break;
+    }
+
+    const k = itemKey(d);
+    protos.push({
+      id: importId(k), kind, title: d.title, url: d.url || null, urlCanon: d.url ? canonUrl(d.url) : null,
+      private: d.nsfw, tags: tagIds, people: peopleIds, note: d.note || '', archived: false, sources: d.sources,
+      addedAt, format, code, status: kind === 'watch' ? mapDraftStatus(d.status) : null, rating: null, keyword,
       linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false,
       updatedAt, deletedAt: null, seq: 0,
+      mergeKey: kind === 'watch' ? 'watch:' + key(d.title) : k,
+      isNotion: false,
+      watchedOn: null,
     });
   }
-  for (const [personId, threadId] of threads) if (people.has(personId)) links.personThreads.push({ personId, threadId });
 
-  const named = <T>(map: Map<string, Named>, extra: (n: Named) => T) =>
-    [...map.values()].map((n) => ({ id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null, note: '', links: [] as string[], private: false, updatedAt, deletedAt: null, seq: 0, ...extra(n) }));
+  for (const row of notion) {
+    const title = row.name;
+    const k = 'watch:' + key(title);
+    let format: Format;
+    let tagNames: string[];
+    if (row.db === 'movies') {
+      format = row.tags.includes('Phim bộ') ? 'series' : 'film';
+      tagNames = [...row.genre, ...row.tags.filter((t) => t !== 'Phim bộ' && t !== 'Phim lẻ')];
+    } else if (row.db === 'shows') {
+      format = 'series';
+      tagNames = [...row.genre, ...row.tags.filter((t) => t !== 'Phim bộ' && t !== 'Phim lẻ')];
+    } else {
+      format = 'clip';
+      tagNames = [...row.genre, ...row.tags];
+    }
+    const tagIds = tagNames.map((t) => bumpTag(t)).filter((x): x is string => !!x);
+    protos.push({
+      id: importId(k), kind: 'watch', title, url: row.link || null, urlCanon: row.link ? canonUrl(row.link) : null,
+      private: false, tags: tagIds, people: [], note: '', archived: false,
+      sources: [{ origin: 'notion', group: row.db, raw: row.name }],
+      addedAt: row.watchedOn ? new Date(row.watchedOn + 'T00:00:00').toISOString() : updatedAt,
+      format, code: null, status: row.status ?? 'later', rating: row.rating ?? null, keyword: null,
+      linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false,
+      updatedAt, deletedAt: null, seq: 0,
+      mergeKey: k, isNotion: true, watchedOn: row.watchedOn ?? null,
+    });
+  }
 
-  const suggestions = [...suggestPairs('person', [...people.values()]), ...suggestPairs('tag', [...tags.values()])];
+  const groups = new Map<string, ProtoItem[]>();
+  for (const p of protos) {
+    const arr = groups.get(p.mergeKey) || [];
+    arr.push(p);
+    groups.set(p.mergeKey, arr);
+  }
 
-  const inbox: Record<string, number> = {};
-  for (const it of items) if (it.private) inbox[it.title] = (inbox[it.title] || 0) + 1;
-  return {
-    items,
-    people: named(people, () => ({})),
-    tags: named(tags, () => ({})),
-    suggestions,
-    stats: { lines: raw.length, items: items.length, merged, inbox, people: people.size, tags: tags.size },
-    links,
+  const items: Item[] = [];
+  for (const [, arr] of groups) {
+    if (arr.length === 1) {
+      const { mergeKey, isNotion, watchedOn, ...it } = arr[0];
+      items.push(it);
+      if (arr[0].isNotion && arr[0].watchedOn) pendingLogs.push({ itemId: arr[0].id, watchedOn: arr[0].watchedOn, rating: arr[0].rating ?? null });
+      continue;
+    }
+    merged += arr.length - 1;
+    const base = arr.find((p) => !p.isNotion) || arr[0];
+    const notionItem = arr.find((p) => p.isNotion);
+    const sources = arr.flatMap((p) => p.sources);
+    let status = base.status, rating = base.rating, url = base.url, urlCanon = base.urlCanon, tags = base.tags, format = base.format, title = base.title;
+    if (notionItem) {
+      status = notionItem.status;
+      rating = notionItem.rating;
+      url = notionItem.url;
+      urlCanon = notionItem.urlCanon;
+      tags = notionItem.tags;
+      title = notionItem.title;
+      format = notionItem.format;
+    }
+    const { mergeKey, isNotion, watchedOn, ...mergedIt } = { ...base, status, rating, url, urlCanon, tags, format, title, sources };
+    items.push(mergedIt);
+    if (notionItem && notionItem.watchedOn) pendingLogs.push({ itemId: mergedIt.id, watchedOn: notionItem.watchedOn, rating: notionItem.rating ?? null });
+  }
+
+  const nonPrivatePeople = new Set<string>();
+  for (const it of items) if (!it.private) for (const pid of it.people) nonPrivatePeople.add(pid);
+
+  const people: Person[] = [...peopleMap.values()].map((n) => {
+    const isPrivate = n.private && !nonPrivatePeople.has(n.id);
+    return {
+      id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null, note: '',
+      links: [...n.links], private: isPrivate, updatedAt, deletedAt: null, seq: 0,
+    };
+  });
+
+  const tags: Tag[] = [...tagsMap.values()].map((n) => ({
+    id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null,
+    updatedAt, deletedAt: null, seq: 0,
+  }));
+
+  const itemsCount: Record<Kind, number> = { watch: 0, site: 0, note: 0 };
+  const watchByStatus: Record<WatchStatus, number> = { later: 0, watching: 0, done: 0 };
+  for (const it of items) {
+    itemsCount[it.kind] = (itemsCount[it.kind] || 0) + 1;
+    if (it.kind === 'watch' && it.status != null) watchByStatus[it.status] = (watchByStatus[it.status] || 0) + 1;
+  }
+  const personOnly = drafts.filter((e) => e.d.kind === 'person').length;
+
+  const report: BuildReport = {
+    sourceLines: raw.length,
+    notionRows: notion.length,
+    items: itemsCount,
+    watchByStatus,
+    people: people.length,
+    personLinks,
+    tags: tags.length,
+    merged,
+    skippedSecret,
   };
+
+  const watchLogs: WatchLog[] = pendingLogs.map((pl) => makeLog(pl.itemId, pl.watchedOn, pl.rating));
+
+  return { items, watchLogs, people, tags, report };
 }

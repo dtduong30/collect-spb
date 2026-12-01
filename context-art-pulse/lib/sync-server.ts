@@ -18,8 +18,6 @@ function columns(table: Table, row: Row): [string[], unknown[]] {
   return [cols, cols.map((c) => sql[c])];
 }
 
-// NO_DESC is still exported for lib/title-fetch.ts (R11); the inbox special case in the upsert is gone.
-export const NO_DESC = 'Link chưa có mô tả';
 
 /** LWW upsert: written when incoming updated_at >= stored (tie keeps incoming). Returns 'inserted' | 'updated' | 'ignored'. */
 // ponytail: trusts the device clock, so a device whose clock runs ahead wins every later edit until real time passes it

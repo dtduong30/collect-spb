@@ -3,3 +3,4 @@
 !.env.example
 next-env.d.ts
 *.tsbuildinfo
+raw/import-report.json

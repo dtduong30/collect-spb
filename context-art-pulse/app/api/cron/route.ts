@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { neonDb } from '@/lib/db';
-import { fetchTitles, SWEEP } from '@/lib/title-fetch';
+import { checkLinks } from '@/lib/link-check';
 
 export const maxDuration = 60; // Vercel Hobby max
 
@@ -9,7 +9,7 @@ export async function GET() {
   if (!process.env.DATABASE_URL) return NextResponse.json({ error: 'DATABASE_URL is not set' }, { status: 500 });
   const db = neonDb(process.env.DATABASE_URL);
   try {
-    return NextResponse.json({ titles: await fetchTitles(db, 'sweep', SWEEP) });
+    return NextResponse.json({ link_check: await checkLinks(db, 'cron', 90) });
   } finally {
     await db.close?.();
   }

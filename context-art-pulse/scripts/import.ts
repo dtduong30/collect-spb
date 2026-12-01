@@ -1,63 +1,115 @@
-// One-time importer (spec §6.6). Dry-run by default: writes raw/import-report.json and prints stats.
-// Usage: npx tsx scripts/import.ts [--apply [--titles]] [--raw ../raw]    (--apply needs DATABASE_URL)
+// One-time importer v2 (spec §6.6). Dry-run by default: writes raw/import-report.json and prints stats.
+// Usage: npx tsx scripts/import.ts [--apply] [--check] [--raw <dir>] [--notion <dir>]    (--apply needs DATABASE_URL)
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { build } from '../lib/build';
+import { build, type BuildReport } from '../lib/build';
 import { neonDb, type Db } from '../lib/db';
+import { readNotion } from '../lib/notion';
 import { readRaw } from '../lib/rawlines';
 import { insertNewRows } from '../lib/insert-new-rows';
-import { fetchTitles, safeUrl } from '../lib/title-fetch';
+import { checkLinks } from '../lib/link-check';
 
-export async function runImport({ raw, db, now = new Date() }: { raw: string; db?: Db; now?: Date }) {
-  const r = build(readRaw(raw), now);
-  const name = new Map([...r.people, ...r.tags].map((x) => [x.id, x.name]));
-  const report = {
-    stats: r.stats,
-    merges: r.items.filter((i) => i.sources.length > 1).map((i) => ({ id: i.id, title: i.title, lines: i.sources.map((s) => s.raw) })),
-    suggestions: r.suggestions.map((s) => ({ ...s, aName: name.get(s.a), bName: name.get(s.b) })),
-  };
-  // one transaction: a url_canon/code collision anywhere rolls back every table
-  await db?.transaction(async (tx) => {
-    await insertNewRows(tx, 'people', r.people);
-    await insertNewRows(tx, 'tags', r.tags);
-    await insertNewRows(tx, 'items', r.items);
-    for (const p of r.links.discordPosts)
-      await tx.query(`insert into discord_posts (item_id, channel_id, thread_id, managed) values ($1, $2, $3, false)
-                      on conflict (item_id) do nothing`, [p.itemId, p.channelId, p.threadId]);
-    for (const p of r.links.personThreads)
-      await tx.query(`insert into person_threads (person_id, thread_id) values ($1, $2)
-                      on conflict (person_id) do nothing`, [p.personId, p.threadId]);
-  });
-  return report;
-}
+export type ImportReport = BuildReport & { links?: Record<string, number> };
 
-/** Title-fetch sweeps of 50 until no candidate is left (failed ones drop out after 3 attempts). */
-export async function importTitles(db: Db, fetcher?: typeof fetch, resolve?: Parameters<typeof safeUrl>[1]) {
-  const total = { ok: 0, failed: 0, blocked: 0 };
-  for (;;) {
-    const r = await fetchTitles(db, 'sweep', 50, fetcher, resolve);
-    if (!r.ok && !r.failed && !r.blocked) return total;
-    total.ok += r.ok; total.failed += r.failed; total.blocked += r.blocked;
+export async function runImport({
+  raw,
+  notion,
+  db,
+  now = new Date(),
+  apply = false,
+  check = false,
+}: {
+  raw: string;
+  notion: string;
+  db?: Db;
+  now?: Date;
+  apply?: boolean;
+  check?: boolean;
+}): Promise<ImportReport> {
+  const rawLines = readRaw(raw);
+  const notionRows = readNotion(notion);
+  const { items, watchLogs, people, tags, report } = build(rawLines, notionRows, now);
+
+  // build the result in dry-run form first
+  const result: ImportReport = { ...report };
+
+  if (apply && db) {
+    // one transaction: idempotent inserts (on conflict do nothing)
+    await db.transaction(async (tx) => {
+      await insertNewRows(tx, 'people', people);
+      await insertNewRows(tx, 'tags', tags);
+      await insertNewRows(tx, 'items', items);
+      await insertNewRows(tx, 'watch_logs', watchLogs);
+    });
+
+    if (check) {
+      // import-mode link check over all imported items with a url
+      const ids = items.filter((i) => i.url && !i.deletedAt).map((i) => i.id);
+      const linkCounts = await checkLinks(db, ids, ids.length, {
+        fetcher: globalThis.fetch,
+        now,
+        newIds: ids,
+      });
+      result.links = linkCounts;
+
+      // set review = true for every watch item whose link state is not alive
+      // or whose title is slug-like
+      const slugRe = /^[\w-]+ · [0-9a-z]{8,}$/i;
+      const slugItems = items.filter((it) => {
+        if (it.kind !== 'watch') return false;
+        if (slugRe.test(it.title)) return true;
+        if (it.url) {
+          try {
+            const lastSeg = new URL(it.url).pathname.split('/').filter(Boolean).pop() || '';
+            return !!lastSeg && it.title === lastSeg;
+          } catch { return false; }
+        }
+        return false;
+      }).map((it) => it.id);
+
+      // get all watch items with non-alive link state after check
+      const nonAlive = await db.query<{ id: string }>(
+        `select id from items where kind = 'watch' and deleted_at is null and archived = false and link_state <> 'alive'`
+      );
+      const allReviewIds = new Set([...slugItems, ...nonAlive.map((r) => r.id)]);
+      await db.query(`update items set review = true, seq = nextval('change_seq') where id = any($1)`, [[...allReviewIds]]);
+    }
   }
+
+  return result;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
-  const raw = resolve(args.includes('--raw') ? args[args.indexOf('--raw') + 1] : join(import.meta.dirname, '..', 'raw'));
+  const check = args.includes('--check');
+  const rawArg = args.indexOf('--raw');
+  const notionArg = args.indexOf('--notion');
+  const raw = resolve(rawArg >= 0 ? args[rawArg + 1] : join(import.meta.dirname, '..', 'raw'));
+  const notion = resolve(notionArg >= 0 ? args[notionArg + 1] : join(raw, 'notion'));
+
+  if (check && !apply) throw new Error('--check requires --apply');
+  if (apply && !process.env.DATABASE_URL) throw new Error('--apply needs DATABASE_URL');
+
   let db: Db | undefined;
   if (apply) {
-    if (!process.env.DATABASE_URL) throw new Error('--apply needs DATABASE_URL');
-    db = neonDb(process.env.DATABASE_URL);
+    db = neonDb(process.env.DATABASE_URL!);
   }
-  const report = await runImport({ raw, db });
-  if (db && args.includes('--titles')) {
-    const t = await importTitles(db);
-    console.log(`titles: ${t.ok} items got a title (fetch attempts: ${t.failed} failed, ${t.blocked} blocked)`);
-  } else if (args.includes('--titles')) console.log('--titles needs --apply: skipped');
+
+  const report = await runImport({ raw, notion, db, now: new Date(), apply, check });
   await db?.close?.();
-  writeFileSync(join(raw, 'import-report.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify(report.stats, null, 2));
-  console.log(apply ? 'applied to DATABASE_URL' : 'dry-run: nothing written to the DB (pass --apply)', '· report:', join(raw, 'import-report.json'));
+  writeFileSync(join(raw, 'import-report.json'), JSON.stringify(report, null, 2)); // gitignored
+
+  const stats = { items: report.items.watch + report.items.site + report.items.note, merged: report.merged };
+  console.log(JSON.stringify(stats, null, 2));
+  const extra = report.links ? ` links: ${JSON.stringify(report.links)}` : '';
+  console.log(
+    apply
+      ? check
+        ? `applied + link-checked (import mode)${extra}`
+        : 'applied to DATABASE_URL'
+      : 'dry-run: nothing written to the DB (pass --apply)',
+    '· report:', join(raw, 'import-report.json'),
+  );
 }

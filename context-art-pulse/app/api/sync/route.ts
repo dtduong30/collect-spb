@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from 'next/server';
 import { neonDb } from '@/lib/db';
 import { applyAndPull, parseSyncBody } from '@/lib/sync-server';
-import { fetchTitles } from '@/lib/title-fetch';
+import { checkLinks } from '@/lib/link-check';
 
 export const maxDuration = 60; // Vercel Hobby max
 
@@ -19,10 +19,10 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   const created = r.created.slice(0, 10);
-  // after the response: title fetch for new items; db stays open until it ends
+  // after the response: link check for new items; db stays open until it ends
   after(async () => {
     try {
-      if (created.length) await fetchTitles(db, created, 10);
+      if (created.length) await checkLinks(db, created, 10, { newIds: created });
     } finally { await db.close?.(); }
   });
   return NextResponse.json(r);
