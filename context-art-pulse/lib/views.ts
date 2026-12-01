@@ -1,0 +1,192 @@
+import type { Item, WatchLog, Person, Tag, SavedFilter, FilterQuery } from './types';
+import { fold } from './fold';
+
+// --- Store type ---
+
+export type Store = { items: Item[]; logs: WatchLog[]; people: Map<string, Person>; tags: Map<string, Tag>; filters: SavedFilter[] };
+
+// --- Counts ---
+
+export type Counts = {
+  later: number;
+  watching: number;
+  done: number;
+  site: number;
+  person: number;
+  note: number;
+  review: number;
+  filters: Record<string, number>;
+};
+
+export function counts(s: Store, vis: (it: Item) => boolean): Counts {
+  const items = s.items.filter(vis).filter((i) => !i.archived && !i.deletedAt);
+  const filters: Record<string, number> = {};
+  for (const f of s.filters) {
+    let c = 0;
+    for (const i of items) if (matchesFilter(i, f.query)) c++;
+    filters[f.name] = c;
+  }
+  return {
+    later: items.filter((i) => i.status === 'later').length,
+    watching: items.filter((i) => i.status === 'watching').length,
+    done: items.filter((i) => i.status === 'done').length,
+    site: items.filter((i) => i.kind === 'site').length,
+    person: peopleList(s, vis).length,
+    note: items.filter((i) => i.kind === 'note').length,
+    review: items.filter((i) => i.review).length,
+    filters,
+  };
+}
+
+// --- titleOf ---
+
+// slug-like: importer style "Sxyprn · 6aee1192…" or title equals url's last path segment
+const SLUG_LIKE = /^[\w-]+ · [0-9a-z]{8,}$/i;
+
+export function titleOf(it: Item): string {
+  // fetchedTitle when title is slug-like, else title
+  const slugLike = SLUG_LIKE.test(it.title);
+  const lastSeg = it.url ? it.url.split('/').pop() ?? '' : '';
+  const equalsLastSeg = !!lastSeg && it.title === lastSeg;
+  return (slugLike || equalsLastSeg) && it.fetchedTitle ? it.fetchedTitle : it.title;
+}
+
+// --- shownRating ---
+
+export function shownRating(it: Item, logs: WatchLog[]): number | null {
+  const itemLogs = logs.filter((l) => l.itemId === it.id);
+  if (itemLogs.length === 0) return it.rating;
+  const latest = itemLogs.reduce((a, b) => (a.watchedOn > b.watchedOn ? a : b));
+  return latest.rating != null ? latest.rating : it.rating;
+}
+
+// --- listOf ---
+
+export type Which = 'later' | 'watching' | 'note' | { filter: string };
+
+const byAddedDesc = (a: Item, b: Item) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime();
+
+export function listOf(s: Store, vis: (it: Item) => boolean, which: Which): Item[] {
+  const live = s.items.filter(vis).filter((i) => !i.archived);
+  let out: Item[];
+  if (which === 'later') out = live.filter((i) => i.status === 'later');
+  else if (which === 'watching') out = live.filter((i) => i.status === 'watching');
+  else if (which === 'note') out = live.filter((i) => i.kind === 'note');
+  else {
+    const f = s.filters.find((x) => x.name === which.filter);
+    out = f ? live.filter((i) => matchesFilter(i, f.query)) : [];
+  }
+  return out.sort(byAddedDesc);
+}
+
+// --- diary ---
+
+export type DiaryGroup = { month: string; rows: { log: WatchLog | null; item: Item }[] };
+
+export function diary(s: Store, vis: (it: Item) => boolean): DiaryGroup[] {
+  const done = s.items.filter(vis).filter((i) => !i.archived && i.status === 'done');
+  const groups = new Map<string, { log: WatchLog | null; item: Item }[]>();
+  for (const item of done) {
+    const logs = s.logs.filter((l) => l.itemId === item.id);
+    if (logs.length === 0) {
+      // done item without a log (imported): last group, month ''
+      if (!groups.has('')) groups.set('', []);
+      groups.get('')!.push({ log: null, item });
+      continue;
+    }
+    for (const log of logs) {
+      const month = log.watchedOn.slice(0, 7); // never parse to Date (timezone)
+      if (!groups.has(month)) groups.set(month, []);
+      groups.get(month)!.push({ log, item });
+    }
+  }
+  // month desc; the undated '' group last
+  const months = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : b.localeCompare(a)));
+  return months.map((month) => ({ month, rows: groups.get(month)! }));
+}
+
+// --- sitesByTag ---
+
+export function sitesByTag(s: Store, vis: (it: Item) => boolean): { tag: Tag | null; sites: Item[] }[] {
+  const live = s.items.filter(vis).filter((i) => !i.archived);
+  const groups = new Map<string, { tag: Tag | null; sites: Item[] }>();
+  const untagged: Item[] = [];
+  for (const item of live) {
+    if (item.tags.length === 0) { untagged.push(item); continue; }
+    for (const t of item.tags) {
+      if (!groups.has(t)) groups.set(t, { tag: s.tags.get(t) ?? null, sites: [] });
+      groups.get(t)!.sites.push(item);
+    }
+  }
+  const out = [...groups.values()];
+  // untagged last (tag null)
+  if (untagged.length) out.push({ tag: null, sites: untagged });
+  return out;
+}
+
+// --- peopleList ---
+
+export function peopleList(s: Store, vis: (it: Item) => boolean): { person: Person; n: number }[] {
+  const visible = s.items.filter(vis).filter((i) => !i.archived);
+  // a person is visible when !private and has >= 1 visible item or no items;
+  // when locked (vis hides private items), a person whose items are all private is hidden
+  const counts = new Map<string, number>();
+  for (const it of visible) for (const p of it.people) counts.set(p, (counts.get(p) ?? 0) + 1);
+  const anyItems = new Set(s.items.flatMap((i) => i.people));
+  return [...s.people.values()]
+    .filter((p) => !p.deletedAt && !p.mergedInto)
+    .filter((p) => !p.private || counts.has(p.id)) // a private person shows only when some item is visible
+    .filter((p) => !anyItems.has(p.id) || counts.has(p.id)) // no items -> visible; else >= 1 visible item
+    .map((p) => ({ person: p, n: counts.get(p.id) ?? 0 }))
+    .sort((a, b) => fold(a.person.name).localeCompare(fold(b.person.name)));
+}
+
+// --- personItems ---
+
+export function personItems(s: Store, vis: (it: Item) => boolean, personId: string): { later: Item[]; done: Item[] } {
+  const items = s.items.filter(vis).filter((i) => !i.archived && i.people.includes(personId));
+  return {
+    later: items.filter((i) => i.status === 'later').sort(byAddedDesc),
+    done: items.filter((i) => i.status === 'done').sort(byAddedDesc),
+  };
+}
+
+// --- recent ---
+
+export function recent(s: Store, vis: (it: Item) => boolean, n: number): Item[] {
+  return s.items.filter(vis).filter((i) => !i.archived).sort(byAddedDesc).slice(0, n);
+}
+
+// --- siteAction ---
+
+export function siteAction(it: Item): { type: 'open'; url: string } | { type: 'google'; url: string } {
+  if (it.url && it.linkState !== 'dead') return { type: 'open', url: it.url };
+  const q = it.keyword || titleOf(it);
+  return { type: 'google', url: 'https://www.google.com/search?q=' + encodeURIComponent(q) };
+}
+
+// --- matchesFilter ---
+
+export function matchesFilter(it: Item, q: FilterQuery): boolean {
+  if (q.kind && it.kind !== q.kind) return false;
+  if (q.status && it.status !== q.status) return false;
+  if (q.format && it.format !== q.format) return false;
+  if (q.tags?.length && !q.tags.every((t) => it.tags.includes(t))) return false;
+  if (q.people?.length && !q.people.every((p) => it.people.includes(p))) return false;
+  if (q.text) {
+    const t = fold(q.text);
+    if (!fold(`${titleOf(it)} ${it.note}`).includes(t)) return false;
+  }
+  return true;
+}
+
+// --- filmHosts ---
+
+export function filmHosts(s: Store): Set<string> {
+  const hosts = new Set<string>();
+  for (const it of s.items) {
+    if (it.deletedAt || (it.format !== 'film' && it.format !== 'series') || !it.url) continue;
+    try { hosts.add(new URL(it.url).hostname.replace(/^www\./, '')); } catch { /* not a url */ }
+  }
+  return hosts;
+}

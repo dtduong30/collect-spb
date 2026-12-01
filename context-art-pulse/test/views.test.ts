@@ -1,0 +1,286 @@
+import { describe, it, expect } from 'vitest';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, type Store } from '../lib/views';
+import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
+
+const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
+const makeItem = (id: string, o: Partial<Item> = {}): Item => ({
+  ...base, id, kind: 'watch', title: 'Test Item', url: null, urlCanon: null,
+  private: false, tags: [], people: [], note: '', archived: false, sources: [],
+  addedAt: '2026-01-01T00:00:00.000Z', format: null, code: null, status: null, rating: null, keyword: null,
+  linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, ...o,
+});
+const makeLog = (id: string, o: Partial<WatchLog> = {}): WatchLog => ({
+  ...base, id, itemId: 'i1', watchedOn: '2026-01-15', rating: null, rewatch: false, note: '', ...o,
+});
+const makeStore = (items?: Item[]): Store => ({
+  items: items || [],
+  logs: [],
+  people: new Map<string, Person>(),
+  tags: new Map<string, Tag>(),
+  filters: [] as SavedFilter[],
+});
+const allVis = (it: Item) => !it.deletedAt;
+
+describe('views.counts', () => {
+  it('counts statuses correctly', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'later' }),
+      makeItem('i2', { status: 'watching' }),
+      makeItem('i3', { status: 'done' }),
+    ]);
+    const c = counts(s, allVis);
+    expect(c.later).toBe(1);
+    expect(c.watching).toBe(1);
+    expect(c.done).toBe(1);
+  });
+  it('counts filters per name', () => {
+    const s = makeStore([makeItem('i1', { kind: 'site', url: 'https://example.com' })]);
+    s.filters.push({ ...base, id: 'f1', name: 'myfilter', query: { kind: 'site' }, private: false, position: 0 });
+    const c = counts(s, allVis);
+    expect(c.filters.myfilter).toBe(1);
+  });
+  it('archived items are not counted; person counts people, not items', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'later', people: ['p_a'] }),
+      makeItem('i2', { status: 'later', people: ['p_a'], archived: true }),
+      makeItem('i3', { status: 'later', people: ['p_a'] }),
+    ]);
+    s.people.set('p_a', { ...base, id: 'p_a', name: 'A', aliases: [], mergedInto: null, note: '', links: [], private: false });
+    const c = counts(s, allVis);
+    expect(c.later).toBe(2);
+    expect(c.person).toBe(1);
+  });
+});
+
+describe('views.titleOf', () => {
+  it('returns fetchedTitle when title is slug-like', () => {
+    expect(titleOf({ ...makeItem('i1'), title: 'Sxyprn · 6aee1192e8c5e8b9', fetchedTitle: 'Sxyprn · 6aee1192e8c5e8b9' })).toBe('Sxyprn · 6aee1192e8c5e8b9');
+  });
+  it('returns fetchedTitle when title equals url last segment', () => {
+    expect(titleOf({ ...makeItem('i1'), url: 'https://example.com/abc123', title: 'abc123', fetchedTitle: 'Fetched Title' })).toBe('Fetched Title');
+  });
+  it('returns title when not slug-like', () => {
+    expect(titleOf({ ...makeItem('i1'), title: 'Normal Title' })).toBe('Normal Title');
+  });
+});
+
+describe('views.shownRating', () => {
+  it('returns latest log rating', () => {
+    expect(shownRating(makeItem('i1'), [makeLog('l1', { rating: 8 })])).toBe(8);
+  });
+  it('falls back to item.rating', () => {
+    expect(shownRating(makeItem('i1', { rating: 5 }), [])).toBe(5);
+  });
+  it('prefers the latest log', () => {
+    const logs = [
+      makeLog('l1', { watchedOn: '2026-01-10', rating: 6 }),
+      makeLog('l2', { watchedOn: '2026-03-20', rating: 9 }),
+    ];
+    expect(shownRating(makeItem('i1', { rating: 5 }), logs)).toBe(9);
+  });
+});
+
+describe('views.listOf', () => {
+  it('later list sorted newest first', () => {
+    const s = makeStore([
+      makeItem('i1', { addedAt: '2026-01-01T00:00:00Z', status: 'later' }),
+      makeItem('i2', { addedAt: '2026-01-03T00:00:00Z', status: 'later' }),
+      makeItem('i3', { addedAt: '2026-01-02T00:00:00Z', status: 'later' }),
+    ]);
+    const list = listOf(s, allVis, 'later');
+    expect(list.map((x) => x.id)).toEqual(['i2', 'i3', 'i1']);
+  });
+  it('note list', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'note' }),
+      makeItem('i2', { kind: 'watch' }),
+    ]);
+    expect(listOf(s, allVis, 'note').map((x) => x.id)).toEqual(['i1']);
+  });
+  it('saved filter list', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'site', url: 'https://ex.com' }),
+      makeItem('i2', { kind: 'watch' }),
+    ]);
+    s.filters.push({ ...base, id: 'f1', name: 'sites', query: { kind: 'site' }, private: false, position: 0 });
+    expect(listOf(s, allVis, { filter: 'sites' }).map((x) => x.id)).toEqual(['i1']);
+  });
+});
+
+describe('views.diary', () => {
+  it('groups done items by month and keeps rewatches', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'done' }),
+      makeItem('i2', { status: 'done' }),
+    ]);
+    s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2026-01-15', rating: 8 }));
+    s.logs.push(makeLog('l2', { itemId: 'i1', watchedOn: '2026-03-10', rating: 5, rewatch: true }));
+    s.logs.push(makeLog('l3', { itemId: 'i2', watchedOn: '2026-02-20', rating: 6 }));
+    const d = diary(s, allVis);
+    // i1 has two logs in Jan and Mar, i2 has one in Feb → three groups
+    expect(d.length).toBe(3);
+    // Months descending
+    expect(d[0].month).toBe('2026-03');
+    expect(d[1].month).toBe('2026-02');
+    expect(d[2].month).toBe('2026-01');
+  });
+  it('undated done item → last group with month empty string', () => {
+    const s = makeStore([makeItem('i1', { status: 'done' })]);
+    const d = diary(s, allVis);
+    expect(d.length).toBe(1);
+    expect(d[0].month).toBe('');
+    expect(d[0].rows[0].log).toBeNull();
+  });
+  it('rewatch in a different month → separate rows', () => {
+    const s = makeStore([makeItem('i1', { status: 'done' })]);
+    s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2026-01-15', rating: 8 }));
+    s.logs.push(makeLog('l2', { itemId: 'i1', watchedOn: '2026-03-10', rating: 5, rewatch: true }));
+    const d = diary(s, allVis);
+    expect(d.length).toBe(2);
+    expect(d[0].month).toBe('2026-03');
+    expect(d[1].month).toBe('2026-01');
+    expect(d[0].rows[0].log?.rewatch).toBe(true);
+    expect(d[1].rows[0].log?.rewatch).toBe(false);
+  });
+});
+
+describe('views.sitesByTag', () => {
+  it('repeats multi-tag sites and puts untagged last', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'site', tags: ['t1', 't2'] }),
+      makeItem('i2', { kind: 'site' }), // untagged
+      makeItem('i3', { kind: 'site', tags: ['t1'] }),
+    ]);
+    s.tags.set('t1', { ...base, id: 't1', name: 'Tag 1', aliases: [], mergedInto: null });
+    s.tags.set('t2', { ...base, id: 't2', name: 'Tag 2', aliases: [], mergedInto: null });
+    const result = sitesByTag(s, allVis);
+    // t1 has i1, i3; t2 has i1; untagged has i2 (last)
+    expect(result.length).toBe(3);
+    expect(result[result.length - 1].tag).toBeNull();
+    expect(result[result.length - 1].sites.map((x) => x.id)).toEqual(['i2']);
+    // t1 group should have both i1 and i3
+    const t1Group = result.find((r) => r.tag?.name === 'Tag 1');
+    expect(t1Group?.sites.map((x) => x.id)).toEqual(['i1', 'i3']);
+    // t2 group should have i1
+    const t2Group = result.find((r) => r.tag?.name === 'Tag 2');
+    expect(t2Group?.sites.map((x) => x.id)).toEqual(['i1']);
+  });
+});
+
+describe('views.peopleList', () => {
+  it('visible persons alphabetical by folded name', () => {
+    const s = makeStore([
+      makeItem('i1', { people: ['p1'] }),
+      makeItem('i2', { people: ['p2'] }),
+    ]);
+    s.people.set('p1', { ...base, id: 'p1', name: 'Zoe', aliases: [], mergedInto: null, note: '', links: [], private: false });
+    s.people.set('p2', { ...base, id: 'p2', name: 'Alice', aliases: [], mergedInto: null, note: '', links: [], private: false });
+    const result = peopleList(s, allVis);
+    expect(result[0].person.name).toBe('Alice');
+    expect(result[1].person.name).toBe('Zoe');
+  });
+  it('no items → person visible', () => {
+    const s = makeStore([]);
+    s.people.set('p1', { ...base, id: 'p1', name: 'Solo', aliases: [], mergedInto: null, note: '', links: [], private: false });
+    const result = peopleList(s, allVis);
+    expect(result.length).toBe(1);
+    expect(result[0].person.name).toBe('Solo');
+  });
+  it('person with only private items hidden when locked', () => {
+    const s = makeStore([makeItem('i1', { private: true, people: ['p1'] })]);
+    s.people.set('p1', { ...base, id: 'p1', name: 'Hidden', aliases: [], mergedInto: null, note: '', links: [], private: false });
+    // locked: only non-private items visible
+    const lockedVis = (it: Item) => !it.deletedAt && !it.private;
+    const result = peopleList(s, lockedVis);
+    expect(result).toEqual([]);
+    // unlocked: person appears
+    const result2 = peopleList(s, allVis);
+    expect(result2.length).toBe(1);
+    expect(result2[0].person.name).toBe('Hidden');
+  });
+});
+
+describe('views.personItems', () => {
+  it('later and done for a person', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'later', people: ['p1'] }),
+      makeItem('i2', { status: 'done', people: ['p1'] }),
+    ]);
+    const { later, done } = personItems(s, allVis, 'p1');
+    expect(later.map((x) => x.id)).toEqual(['i1']);
+    expect(done.map((x) => x.id)).toEqual(['i2']);
+  });
+});
+
+describe('views.recent', () => {
+  it('returns n most recent items', () => {
+    const s = makeStore([
+      makeItem('i1', { addedAt: '2026-01-01T00:00:00Z' }),
+      makeItem('i2', { addedAt: '2026-01-05T00:00:00Z' }),
+      makeItem('i3', { addedAt: '2026-01-03T00:00:00Z' }),
+    ]);
+    const r = recent(s, allVis, 2);
+    expect(r.length).toBe(2);
+    expect(r[0].id).toBe('i2');
+    expect(r[1].id).toBe('i3');
+  });
+  it('excludes private items when locked', () => {
+    const s = makeStore([
+      makeItem('i1', { private: true, addedAt: '2026-01-05T00:00:00Z' }),
+      makeItem('i2', { addedAt: '2026-01-03T00:00:00Z' }),
+    ]);
+    const r = recent(s, (it) => !it.deletedAt && !it.private, 2);
+    expect(r.map((x) => x.id)).toEqual(['i2']);
+  });
+});
+
+describe('views.siteAction', () => {
+  it('alive → open', () => {
+    expect(siteAction(makeItem('i1', { url: 'https://example.com', linkState: 'alive' }))).toEqual({ type: 'open', url: 'https://example.com' });
+  });
+  it('dead → google with keyword', () => {
+    expect(siteAction(makeItem('i1', { linkState: 'dead', keyword: 'my search' }))).toEqual({ type: 'google', url: 'https://www.google.com/search?q=my%20search' });
+  });
+  it('no url, no keyword → google with title (URL-encoded)', () => {
+    expect(siteAction(makeItem('i1', { title: 'My Title', linkState: 'unknown' }))).toEqual({ type: 'google', url: 'https://www.google.com/search?q=My%20Title' });
+  });
+  it('alive with no url but has keyword → google with keyword', () => {
+    expect(siteAction(makeItem('i1', { keyword: 'test', linkState: 'alive' }))).toEqual({ type: 'google', url: 'https://www.google.com/search?q=test' });
+  });
+});
+
+describe('views.matchesFilter', () => {
+  it('matches kind', () => {
+    expect(matchesFilter(makeItem('i1', { kind: 'watch' }), { kind: 'watch' })).toBe(true);
+  });
+  it('does not match different kind', () => {
+    expect(matchesFilter(makeItem('i1', { kind: 'site' }), { kind: 'watch' })).toBe(false);
+  });
+  it('matches status', () => {
+    expect(matchesFilter(makeItem('i1', { status: 'done' }), { status: 'done' })).toBe(true);
+  });
+  it('matches text', () => {
+    expect(matchesFilter(makeItem('i1', { title: 'Hello World' }), { text: 'hello' })).toBe(true);
+  });
+  it('matches tags (all required)', () => {
+    expect(matchesFilter(makeItem('i1', { tags: ['a', 'b'] }), { tags: ['a'] })).toBe(true);
+    expect(matchesFilter(makeItem('i1', { tags: ['a'] }), { tags: ['a', 'b'] })).toBe(false);
+  });
+  it('matches people (all required)', () => {
+    expect(matchesFilter(makeItem('i1', { people: ['p1', 'p2'] }), { people: ['p1'] })).toBe(true);
+    expect(matchesFilter(makeItem('i1', { people: ['p1'] }), { people: ['p1', 'p2'] })).toBe(false);
+  });
+});
+
+describe('views.filmHosts', () => {
+  it('returns hosts of film/series items', () => {
+    const s = makeStore([
+      makeItem('i1', { format: 'film', url: 'https://example.com/video.mp4' }),
+      makeItem('i2', { format: 'series', url: 'https://example.com/series.mp4' }),
+      makeItem('i3', { format: 'clip', url: 'https://example.com/clip.mp4' }),
+    ]);
+    const hosts = filmHosts(s);
+    expect(hosts.has('example.com')).toBe(true);
+    expect(hosts.size).toBe(1);
+  });
+});
