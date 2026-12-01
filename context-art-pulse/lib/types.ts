@@ -1,31 +1,51 @@
 // Row types matching spec §6.2: camelCase in TS, snake_case in SQL.
-import type { Kind, Source, Status } from './parse';
 import type { Table } from './db';
+
+export type Kind = 'watch' | 'site' | 'note';
+export type Format = 'film' | 'series' | 'clip' | 'folder';
+export type WatchStatus = 'later' | 'watching' | 'done';
+export type LinkState = 'alive' | 'dead' | 'unknown';
+export type Source = { origin: string; group: string; raw: string; pos?: number };
 
 type Row = { updatedAt: string; deletedAt: string | null; seq: number };
 
 export type Item = Row & {
-  id: string; type: 'watch' | 'source'; kind: Exclude<Kind, 'person'>;
-  title: string; url: string | null; urlCanon: string | null; code: string | null;
-  people: string[]; tags: string[]; siteId: string | null; collectionId: string | null;
-  status: Exclude<Status, ''> | null; progress: string | null; note: string | null;
-  nsfw: boolean; secret: boolean; inbox: string; archived: boolean;
-  fetchedTitle: string | null; titleFetch: string | null; titleFetchAttempts: number; postToDiscord: boolean;
-  sources: Source[]; addedAt: string;
+  id: string; kind: Kind; title: string; url: string | null; urlCanon: string | null;
+  private: boolean; tags: string[]; people: string[]; note: string; archived: boolean; sources: Source[];
+  addedAt: string;
+  format: Format | null; code: string | null; status: WatchStatus | null; rating: number | null; keyword: string | null;
+  linkState: LinkState | null; linkCheckedAt: string | null; linkFailCount: number; fetchedTitle: string | null; review: boolean;
 };
-export type Person = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null };
-export type Tag = Row & { id: string; name: string; grp: string; aliases: string[]; mergedInto: string | null };
-export type Site = Row & { id: string; name: string; domains: string[]; folder: boolean; nsfw: boolean; aliases: string[]; mergedInto: string | null };
-export type Collection = Row & { id: string; name: string; channel: string };
-export type RowOf = { items: Item; people: Person; tags: Tag; sites: Site; collections: Collection };
+
+export type WatchLog = Row & { id: string; itemId: string; watchedOn: string; rating: number | null; rewatch: boolean; note: string };
+
+export type Person = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null; note: string; links: string[]; private: boolean };
+
+export type Tag = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null };
+
+export type FilterQuery = { kind?: Kind; status?: WatchStatus; format?: Format; tags?: string[]; people?: string[]; text?: string };
+
+export type SavedFilter = Row & { id: string; name: string; query: FilterQuery; private: boolean; position: number };
+
+export type RowOf = { items: Item; watch_logs: WatchLog; people: Person; tags: Tag; saved_filters: SavedFilter };
+
+export const SERVER_OWNED = ['link_state', 'link_checked_at', 'link_fail_count', 'fetched_title'] as const;
 
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
-const TS = new Set(['updatedAt', 'deletedAt', 'addedAt']);
+const TS = new Set(['updatedAt', 'deletedAt', 'addedAt', 'linkCheckedAt']);
+// a SQL date parsed by a driver is a Date at local midnight: read its local parts, never toISOString (shifts east of UTC)
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function toSql<T extends Table>(table: T, row: RowOf[T]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) out[snake(k)] = k === 'sources' ? JSON.stringify(v) : v;
+  for (const [k, v] of Object.entries(row)) {
+    const sn = snake(k);
+    if (k === 'sources' && Array.isArray(v)) out[sn] = JSON.stringify(v);
+    else if (k === 'query' && typeof v === 'object') out[sn] = JSON.stringify(v);
+    else if (k === 'watchedOn') out[sn] = v instanceof Date ? ymd(v) : String(v);
+    else out[sn] = v;
+  }
   return out;
 }
 
@@ -33,10 +53,14 @@ export function fromSql<T extends Table>(table: T, row: Record<string, unknown>)
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
     const c = camel(k);
-    out[c] = TS.has(c) && v != null ? new Date(v as string).toISOString()
-      : c === 'seq' ? Number(v)
-      : c === 'sources' && typeof v === 'string' ? JSON.parse(v)
-      : v;
+    if (c === 'sources' && typeof v === 'string') out[c] = JSON.parse(v);
+    else if (c === 'query' && typeof v === 'string') out[c] = JSON.parse(v);
+    else if (c === 'watchedOn') {
+      out[c] = v instanceof Date ? ymd(v) : String(v).slice(0, 10);
+    }
+    else if (TS.has(c) && v != null) out[c] = new Date(v as string).toISOString();
+    else if (c === 'seq') out[c] = Number(v);
+    else out[c] = v;
   }
   return out as RowOf[T];
 }
@@ -44,11 +68,10 @@ export function fromSql<T extends Table>(table: T, row: Record<string, unknown>)
 /** Writable SQL columns per table (spec §6.2, minus seq). Only these ever reach SQL from client rows. */
 const BASE = ['id', 'updated_at', 'deleted_at'];
 export const COLUMNS: Record<Table, readonly string[]> = {
-  items: [...BASE, 'type', 'kind', 'title', 'url', 'url_canon', 'code', 'people', 'tags', 'site_id', 'collection_id', 'status',
-    'progress', 'note', 'nsfw', 'secret', 'inbox', 'archived', 'fetched_title', 'title_fetch', 'title_fetch_attempts',
-    'post_to_discord', 'sources', 'added_at'],
-  people: [...BASE, 'name', 'aliases', 'merged_into'],
-  tags: [...BASE, 'name', 'grp', 'aliases', 'merged_into'],
-  sites: [...BASE, 'name', 'domains', 'folder', 'nsfw', 'aliases', 'merged_into'],
-  collections: [...BASE, 'name', 'channel'],
+  items: [...BASE, 'kind', 'title', 'url', 'url_canon', 'private', 'tags', 'people', 'note', 'archived', 'sources', 'added_at',
+    'format', 'code', 'status', 'rating', 'keyword', 'link_state', 'link_checked_at', 'link_fail_count', 'fetched_title', 'review'],
+  watch_logs: [...BASE, 'item_id', 'watched_on', 'rating', 'rewatch', 'note'],
+  people: [...BASE, 'name', 'aliases', 'merged_into', 'note', 'links', 'private'],
+  tags: [...BASE, 'name', 'aliases', 'merged_into'],
+  saved_filters: [...BASE, 'name', 'query', 'private', 'position'],
 };

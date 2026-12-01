@@ -9,7 +9,7 @@ export type Db = {
   close?(): Promise<void>;
 };
 
-export const TABLES = ['items', 'people', 'tags', 'sites', 'collections'] as const;
+export const TABLES = ['items', 'watch_logs', 'people', 'tags', 'saved_filters'] as const;
 export type Table = (typeof TABLES)[number];
 
 /** Plain queries go over HTTP; transactions need the websocket Pool, created lazily and shared until close(). */

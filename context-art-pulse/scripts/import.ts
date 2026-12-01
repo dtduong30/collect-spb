@@ -12,20 +12,13 @@ import { fetchTitles, safeUrl } from '../lib/title-fetch';
 export async function runImport({ raw, db, now = new Date() }: { raw: string; db?: Db; now?: Date }) {
   const r = build(readRaw(raw), now);
   const name = new Map([...r.people, ...r.tags].map((x) => [x.id, x.name]));
-  const inbox: Record<string, { id: string; title: string }[]> = {};
-  for (const it of r.items) if (it.inbox) (inbox[it.inbox] ||= []).push({ id: it.id, title: it.title });
   const report = {
     stats: r.stats,
     merges: r.items.filter((i) => i.sources.length > 1).map((i) => ({ id: i.id, title: i.title, lines: i.sources.map((s) => s.raw) })),
     suggestions: r.suggestions.map((s) => ({ ...s, aName: name.get(s.a), bName: name.get(s.b) })),
-    inbox,
   };
   // one transaction: a url_canon/code collision anywhere rolls back every table
   await db?.transaction(async (tx) => {
-    await insertNewRows(tx, 'collections', r.collections);
-    for (const c of r.collections) if (c.channel)
-      await tx.query(`update collections set channel = $2, updated_at = now(), seq = nextval('change_seq') where id = $1 and channel = ''`, [c.id, c.channel]);
-    await insertNewRows(tx, 'sites', r.sites);
     await insertNewRows(tx, 'people', r.people);
     await insertNewRows(tx, 'tags', r.tags);
     await insertNewRows(tx, 'items', r.items);

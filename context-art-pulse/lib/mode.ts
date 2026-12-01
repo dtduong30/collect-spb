@@ -86,7 +86,7 @@ export async function unlockWithPlatformAuth(): Promise<boolean> {
 }
 
 export const visible = (it: Item) =>
-  !it.deletedAt && (state.mode === 'adult' || !it.nsfw) && (!it.secret || state.vaultOpen);
+  !it.deletedAt && (state.mode === 'adult' || !it.private) && (!it.private || state.vaultOpen);
 
 export function visiblePeople(people: Person[], items: Item[]): Person[] {
   const ids = new Set(items.filter(visible).flatMap((i) => i.people));

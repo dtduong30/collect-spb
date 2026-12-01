@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { key } from './fold';
 import { canonUrl, inboxReason, itemKey, parseLine, siteOf, tagGroup, PERF_THREADS, type Draft, type RawLine } from './parse';
-import type { Collection, Item, Person, Site, Tag } from './types';
+import type { Item, Kind, Person, Tag } from './types';
 import { collectionId, personId, siteId, suggestPairs, tagId, type Suggestion } from './names';
 export { collectionId, personId, siteId, similar, suggestPairs, tagId, type Suggestion } from './names';
 
@@ -33,8 +33,8 @@ function bump(map: Map<string, Named>, idOf: (n: string) => string, name: string
 }
 
 export type BuildResult = {
-  items: Item[]; people: Person[]; tags: Tag[]; sites: Site[]; collections: Collection[]; suggestions: Suggestion[];
-  stats: { lines: number; items: number; merged: number; inbox: Record<string, number>; people: number; tags: number; sites: number };
+  items: Item[]; people: Person[]; tags: Tag[]; suggestions: Suggestion[];
+  stats: { lines: number; items: number; merged: number; inbox: Record<string, number>; people: number; tags: number };
   links: { discordPosts: { itemId: string; channelId: string; threadId: string }[]; personThreads: { personId: string; threadId: string }[] };
 };
 
@@ -68,52 +68,36 @@ export function build(raw: RawLine[], now: Date): BuildResult {
     byKey.set(k, e); drafts.push(e);
   });
 
-  const people = new Map<string, Named>(), tags = new Map<string, Named>(), cols = new Map<string, { name: string; channel: string }>();
-  const sites = new Map<string, Site>();
+  const people = new Map<string, Named>(), tags = new Map<string, Named>();
   const items: Item[] = [];
   for (const { d, k, addedAt } of drafts) {
     const peopleIds = [...new Set(d.people.map((p) => bump(people, personId, p)).filter((x): x is string => !!x))];
     const tagIds = [...new Set(d.tags.map((t) => bump(tags, tagId, t)).filter((x): x is string => !!x))];
     if (d.kind === 'person') continue; // bare "Jane Roe" lines become people, not items
-    let sid: string | null = null;
-    if (d.url) {
-      const s = siteOf(d.url);
-      sid = siteId(s.key);
-      const cur = sites.get(sid) || { id: sid, name: s.name, domains: [] as string[], folder: s.folder, nsfw: false, aliases: [], mergedInto: null, updatedAt, deletedAt: null, seq: 0 };
-      if (s.domain && !cur.domains.includes(s.domain)) cur.domains.push(s.domain);
-      cur.nsfw ||= d.nsfw;
-      sites.set(sid, cur);
-    }
-    const cid = key(d.collection) ? collectionId(d.collection) : null;
-    // ponytail: same thread name in two channels → one collection, channel of the first seen line
-    if (cid && !cols.has(cid)) cols.set(cid, { name: d.collection, channel: d.channel });
     items.push({
-      id: importId(k), type: d.kind === 'site' || d.kind === 'folder' ? 'source' : 'watch', kind: d.kind,
+      id: importId(k), kind: d.kind as Kind,
       title: d.title, url: d.url || null, urlCanon: d.url ? canonUrl(d.url) : null, code: d.code || null,
-      people: peopleIds, tags: tagIds, siteId: sid, collectionId: cid,
-      status: d.status || null, progress: d.progress || null, note: d.note || null,
-      nsfw: d.nsfw, secret: d.secret, inbox: inboxReason(d), archived: false,
-      fetchedTitle: null, titleFetch: null, titleFetchAttempts: 0, postToDiscord: false,
-      sources: d.sources, addedAt, updatedAt, deletedAt: null, seq: 0,
+      private: d.secret, tags: tagIds, people: peopleIds, note: d.note || '', archived: false, sources: d.sources,
+      addedAt, format: null, status: null, rating: null, keyword: null,
+      linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false,
+      updatedAt, deletedAt: null, seq: 0,
     });
   }
   for (const [personId, threadId] of threads) if (people.has(personId)) links.personThreads.push({ personId, threadId });
 
   const named = <T>(map: Map<string, Named>, extra: (n: Named) => T) =>
-    [...map.values()].map((n) => ({ id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null, updatedAt, deletedAt: null, seq: 0, ...extra(n) }));
+    [...map.values()].map((n) => ({ id: n.id, name: n.name, aliases: [...n.spellings].filter((s) => s !== n.name), mergedInto: null, note: '', links: [] as string[], private: false, updatedAt, deletedAt: null, seq: 0, ...extra(n) }));
 
   const suggestions = [...suggestPairs('person', [...people.values()]), ...suggestPairs('tag', [...tags.values()])];
 
   const inbox: Record<string, number> = {};
-  for (const it of items) if (it.inbox) inbox[it.inbox] = (inbox[it.inbox] || 0) + 1;
+  for (const it of items) if (it.private) inbox[it.title] = (inbox[it.title] || 0) + 1;
   return {
     items,
     people: named(people, () => ({})),
-    tags: named(tags, (n) => ({ grp: tagGroup(n.name) })),
-    sites: [...sites.values()],
-    collections: [...cols].map(([id, c]) => ({ id, name: c.name, channel: c.channel, updatedAt, deletedAt: null, seq: 0 })),
+    tags: named(tags, () => ({})),
     suggestions,
-    stats: { lines: raw.length, items: items.length, merged, inbox, people: people.size, tags: tags.size, sites: sites.size },
+    stats: { lines: raw.length, items: items.length, merged, inbox, people: people.size, tags: tags.size },
     links,
   };
 }

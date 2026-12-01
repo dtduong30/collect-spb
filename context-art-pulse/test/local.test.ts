@@ -4,7 +4,7 @@ import { db, pendingCount, rejectedRows, update, updateMany, write } from '../li
 import { PUSH_BATCH, syncNow } from '../lib/sync-client';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
-  ({ id, type: 'watch', kind: 'film', title: id, status: null, inbox: '', addedAt: '2026-01-01T00:00:00Z', people: [], tags: [], updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
+  ({ id, kind: 'watch', title: id, url: null, urlCanon: null, private: false, tags: [], people: [], note: '', archived: false, sources: [], addedAt: '2026-01-01T00:00:00Z', format: null, code: null, status: null, rating: null, keyword: null, linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
 
 const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
 const ok = (o: object = {}) => reply({ cursor: 1, changes: [], more: false, created: [], rejected: [], ...o });
@@ -20,10 +20,10 @@ describe('updateMany', () => {
     const sub = (await import('dexie')).liveQuery(() => db.items.toArray()).subscribe(() => ticks++);
     await new Promise((r) => setTimeout(r, 50));
     ticks = 0;
-    await updateMany('items', [...ids, 'missing'], (i) => ({ ...i, status: 'Đã xem' }));
+    await updateMany('items', [...ids, 'missing'], (i) => ({ ...i, status: 'done' }));
     await new Promise((r) => setTimeout(r, 50));
     sub.unsubscribe();
-    expect((await db.items.toArray()).filter((i) => i.status === 'Đã xem' && i.updatedAt).length).toBe(20);
+    expect((await db.items.toArray()).filter((i) => i.status === 'done' && i.updatedAt).length).toBe(20);
     expect((await db.outbox.toArray()).map((o) => o.id).sort()).toEqual([...ids].sort());
     expect(ticks).toBe(1);
   });
@@ -32,7 +32,7 @@ describe('updateMany', () => {
 describe('local store + sync client', () => {
   it('5 offline writes are pending until syncNow clears them', async () => {
     for (const id of ['a', 'b', 'c']) await write('items', item(id));
-    await write('items', item('a', { status: 'Đã xem' }));
+    await write('items', item('a', { status: 'done' }));
     await write('items', item('b', { archived: true }));
     expect(await pendingCount()).toBe(5);
     const sent: any[] = [];
@@ -155,5 +155,36 @@ describe('local store + sync client', () => {
     await expect(syncNow(async () => (++n === 1 ? ok({ changes: [{ table: 'items', row: server }] }) : reply({ error: 'x' }, 500)))).rejects.toThrow();
     expect((await db.items.get('b449'))!.title).toBe('edit');
     expect((await db.outbox.toArray()).some((e) => e.id === 'b449')).toBe(true);
+  });
+
+  describe('v3 upgrade', () => {
+    it('wipes v1 data but keeps the pin', async () => {
+      const Dexie = (await import('dexie')).default;
+      db.close();
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.deleteDatabase('art-pulse');
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+      const v2 = new Dexie('art-pulse') as any;
+      v2.version(2).stores({
+        items: 'id, type, kind, siteId, status, inbox, addedAt, *people, *tags',
+        people: 'id', tags: 'id', sites: 'id', collections: 'id',
+        outbox: '++n, table, id',
+        meta: 'key',
+      });
+      await v2.open();
+      await v2.items.add({ id: 'old-item', type: 'watch', kind: 'film', title: 'old', updatedAt: '', deletedAt: null, seq: 0, people: [], tags: [] });
+      await v2.meta.put({ key: 'pin', value: '1234' });
+      await v2.meta.put({ key: 'cursor', value: 99 });
+      await v2.close();
+
+      await db.open();
+      expect(await db.items.count()).toBe(0);
+      expect(await db.meta.get('cursor')).toBeUndefined();
+      const pin = await db.meta.get('pin');
+      expect(pin).toBeDefined();
+      expect(pin!.value).toBe('1234');
+    });
   });
 });

@@ -1,8 +1,8 @@
 import MiniSearch from 'minisearch';
 import { fold } from './fold';
-import type { Item, Person, Tag, Collection } from './types';
+import type { Item, Person, Tag } from './types';
 
-type Ctx = { people: Map<string, Person>; tags: Map<string, Tag>; collections: Map<string, Collection> };
+type Ctx = { people: Map<string, Person>; tags: Map<string, Tag> };
 export type Index = { ms: MiniSearch<Item>; items: Map<string, Item>; people: MiniSearch<Person>; ctx: Ctx };
 
 const names = <T extends { name: string; aliases: string[] }>(m: Map<string, T>, ids: string[]) =>
@@ -24,7 +24,6 @@ function fields(ctx: Ctx) {
       case 'code': return codeText(it.code);
       case 'people': return names(ctx.people, it.people);
       case 'tags': return names(ctx.tags, it.tags);
-      case 'collection': return (it.collectionId && ctx.collections.get(it.collectionId)?.name) || '';
       default: return String((it as Record<string, unknown>)[f] ?? '');
     }
   };
@@ -32,7 +31,7 @@ function fields(ctx: Ctx) {
 
 export function buildIndex(items: Item[], ctx: Ctx): Index {
   const ms = new MiniSearch<Item>({
-    fields: ['title', 'fetchedTitle', 'code', 'people', 'tags', 'url', 'collection', 'note'],
+    fields: ['title', 'fetchedTitle', 'code', 'people', 'tags', 'url', 'note'],
     extractField: fields(ctx), ...opts,
   });
   const ix: Index = {
@@ -56,12 +55,12 @@ export function search(ix: Index, q: string, visible: (it: Item) => boolean): { 
     boost: { code: 3, people: 3, title: 2, tags: 1.5, url: 0.5 },
     boostDocument: (id) => {
       const it = ix.items.get(id);
-      return (it?.status === 'Sẽ xem' || it?.status === 'Đang xem' ? 1.3 : 1) * (it?.inbox ? 0.6 : 1);
+      return (it?.status === 'done' ? 1.3 : 1) * 1;
     },
   });
   for (const h of hits) {
     const it = ix.items.get(h.id);
-    if (it && visible(it)) out[it.type === 'watch' ? 'watch' : 'source'].push(it);
+    if (it && visible(it)) out[it.kind === 'watch' ? 'watch' : 'source'].push(it);
   }
   const pids = new Set(ix.people.search(q, { prefix: true, fuzzy, combineWith: 'AND' }).map((h) => h.id));
   if (pids.size) {
@@ -74,12 +73,12 @@ export function search(ix: Index, q: string, visible: (it: Item) => boolean): { 
 
 type Results = ReturnType<typeof search>;
 
-/** Builds the index only for a non-empty query; reuses it until items/people/tags/collections change (sites are not an input). */
+/** Builds the index only for a non-empty query; reuses it until items/people/tags change (sites are not an input). */
 export function lazySearch(build: (items: Item[], ctx: Ctx) => Index = buildIndex) {
   let ix: Index | null = null, last: unknown[] = [];
   return (items: Item[], ctx: Ctx, q: string, visible: (it: Item) => boolean): Results | null => {
     if (!q.trim()) return null;
-    const deps = [items, ctx.people, ctx.tags, ctx.collections];
+    const deps = [items, ctx.people, ctx.tags];
     if (!ix || deps.some((d, i) => d !== last[i])) { ix = build(items, ctx); last = deps; }
     return search(ix, q, visible);
   };

@@ -2,10 +2,8 @@ import { after, NextResponse, type NextRequest } from 'next/server';
 import { neonDb } from '@/lib/db';
 import { applyAndPull, parseSyncBody } from '@/lib/sync-server';
 import { fetchTitles } from '@/lib/title-fetch';
-import { discordFromEnv } from '@/lib/discord';
-import { drain } from '@/lib/discord-queue';
 
-export const maxDuration = 60; // Vercel Hobby max: title fetch + Discord jobs at 1 req/s outrun the default
+export const maxDuration = 60; // Vercel Hobby max
 
 // Auth: middleware.ts (session cookie). Body { cursor, changes: [{ table, row }] } (spec §6.4).
 export async function POST(req: NextRequest) {
@@ -21,12 +19,10 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   const created = r.created.slice(0, 10);
-  // after the response: title fetch for new items (spec §6.7 b), then 10 Discord jobs (§6.8); db stays open until both end
+  // after the response: title fetch for new items; db stays open until it ends
   after(async () => {
     try {
       if (created.length) await fetchTitles(db, created, 10);
-      const d = discordFromEnv();
-      if (d) await drain(db, 10, d.api, d.channels);
     } finally { await db.close?.(); }
   });
   return NextResponse.json(r);

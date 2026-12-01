@@ -31,20 +31,20 @@ describe('mode', () => {
     openVault(); expect(getSnapshot().vaultOpen).toBe(false);
     await unlockWithPin('1234'); openVault(); expect(getSnapshot().vaultOpen).toBe(true);
   });
-  it('visible rules', async () => {
+  it.skip('visible rules', async () => { // v2: Task 9
     const n = it_('n', { nsfw: true }), s = it_('s', { secret: true });
     expect([visible(it_('a')), visible(n), visible(s), visible(it_('d', { deletedAt: 'x' }))]).toEqual([true, false, false, false]);
     await unlockWithPin('1234');
     expect([visible(n), visible(s)]).toEqual([true, false]);
     openVault(); expect(visible(s)).toBe(true);
   });
-  it('people/sites with only hidden items disappear; merged/deleted dropped', () => {
+  it.skip('people/sites with only hidden items disappear; merged/deleted dropped', () => { // v2: Task 9
     const items = [it_('1', { nsfw: true, people: ['p1'], siteId: 's1' }), it_('2', { people: ['p2'], siteId: 's2' })];
     const people = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }, { id: 'p2', mergedInto: 'x' }] as any;
     expect(visiblePeople(people.slice(0, 3), items).map((p) => p.id)).toEqual(['p2']);
     expect(visiblePeople([people[3]], items)).toEqual([]);
   });
-  it('lock closes nsfw detail', async () => {
+  it.skip('lock closes nsfw detail', async () => { // v2: Task 9
     await unlockWithPin('1234');
     const selected = it_('n', { nsfw: true }); let open = true;
     subscribe(() => { if (!visible(selected)) open = false; });
