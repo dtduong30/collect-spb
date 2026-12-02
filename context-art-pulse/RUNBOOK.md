@@ -159,3 +159,25 @@ Then log in on the phone and on the Mac. Vercel → **Settings → Cron Jobs** l
 - Delete the Safe-text messages (notepad links and password-like lines) by hand; they were not imported (`skippedSecret` in the import report lists them).
 - Stop writing to the online notepads and the Notion Watch List; optionally archive the Notion page.
 - Optional: reset the Neon `dev` branch from `production` when you no longer need the test data.
+
+## 4. Migration 012: hand edits in Neon reach every device (2026-12-02)
+- **Explain:** devices only pull rows whose `seq` moved, and never hear about a row that is gone. `db/012_manual_edits.sql` adds two triggers on the five tables:
+  - An `update` that does not set `seq` (a hand edit in the Neon console) gets a new `seq` and `updated_at = now()`.
+  - A `delete` becomes a soft delete (`deleted_at`), so devices hide the row instead of keeping a copy that a later edit would push back in.
+  - App and server writes always set `seq`, so they are unchanged.
+  - For a real purge in SQL: `alter table items disable trigger ap_soft_delete;` … `enable trigger ap_soft_delete;`.
+  - Run it once on `dev` and once on `production`, from `context-art-pulse/` in zsh. The connection string goes into a hidden prompt.
+```zsh
+source ~/.nvm/nvm.sh
+read -rs 'U?DATABASE_URL: ' && export DATABASE_URL=$U && unset U
+npx tsx scripts/migrate.ts            # dry-run: must list only 012_manual_edits.sql
+npx tsx scripts/migrate.ts --apply
+unset DATABASE_URL
+```
+- **Verify** (Neon console → SQL editor, on the same branch):
+```sql
+select tgrelid::regclass as t, tgname from pg_trigger where tgname like 'ap\_%' order by 1, 2;
+```
+  It lists 10 rows: `ap_soft_delete` and `ap_touch` on items, people, saved_filters, tags, watch_logs.
+- **Then:** after a hand edit, open the app (or ⌘K → Tải lại từ server) and the change shows.
+
