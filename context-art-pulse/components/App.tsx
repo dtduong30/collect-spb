@@ -6,7 +6,7 @@ import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/action
 import { commandList, exportJson, postLinkChecks } from '@/lib/commands';
 import { diaryCsv } from '@/lib/stats';
 import type { FilterQuery } from '@/lib/types';
-import { startSyncTriggers } from '@/lib/sync-client';
+import { pendingChanges, resetAndPull, startSyncTriggers } from '@/lib/sync-client';
 import { fromHash, listOfRoute, toHash, type ListWhich, type Route } from '@/lib/route';
 import { useStore } from './useStore';
 import Sidebar, { LIST_NAME } from './Sidebar';
@@ -41,6 +41,7 @@ export default function App() {
   const [pin, setPin] = useState<null | 'enter' | 'change'>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [tagFor, setTagFor] = useState<string[] | null>(null);
 
@@ -112,6 +113,13 @@ export default function App() {
   const openList = (w: ListWhich) => go({ view: 'list', which: w });
   const openItem = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
   const onLock = () => (mode.unlocked ? lock() : setPin('enter'));
+  const onReload = async () => {
+    const n = await pendingChanges();
+    if (n > 0 && !confirm('Bỏ ' + n + ' thay đổi chưa gửi?')) return;
+    setReloading(true);
+    try { await resetAndPull(); } catch { /* offline: the next sync retries from cursor 0 */ }
+    setReloading(false);
+  };
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   const view = useMemo(() => {
@@ -141,7 +149,7 @@ export default function App() {
   );
   // ponytail: the saved-filter name still uses the native prompt; TagInput-style field if it feels wrong
   const commands = useMemo(() => !store ? [] : commandList({
-    open: go, addOpen: () => setAddOpen(true), lock,
+    open: go, addOpen: () => setAddOpen(true), lock, reload: () => { void onReload(); },
     checkLinks: (ids) => postLinkChecks(ids, () => {}),
     pin: () => setPin(mode.unlocked ? 'change' : 'enter'),
     exportData: async () => {
@@ -184,9 +192,11 @@ export default function App() {
     <div className={'app' + (which === 'review' || which === 'stats' ? ' wide' : '')} data-view={dataView}>
       <RegisterSW />
       <Sidebar counts={view.counts} filters={view.filters} active={which} unlocked={mode.unlocked}
-        onOpen={openList} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />
+        onOpen={openList} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock}
+        reloading={reloading} onReload={onReload} />
       <Home counts={view.counts} filters={view.filters} recent={view.recent} unlocked={mode.unlocked}
-        onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />
+        onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock}
+        reloading={reloading} onReload={onReload} />
       <section className="list" key={'l' + toHash({ view: 'list', which })}>
         <header className="bar">
           <h2 className="label">{listName(which)}</h2>

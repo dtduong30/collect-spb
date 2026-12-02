@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import type { Store } from '@/lib/views';
 import { titleOf } from '@/lib/views';
-import { trashList, undelete } from '@/lib/trash';
+import { trashList, undelete, purge } from '@/lib/trash';
 import { restore } from '@/lib/actions';
 import { useMode } from '@/lib/mode';
 import './Trash.css';
@@ -33,6 +33,7 @@ export default function Trash({ store }: { store: Store }) {
                 <span className="t">{titleOf(it)}</span>
                 <span className="trash-date">{DDMM(it.deletedAt)}</span>
                 <button type="button" className="chip" onClick={(e) => { e.stopPropagation(); void undelete([it.id]); }}>Khôi phục</button>
+                <button type="button" className="chip danger" onClick={(e) => { e.stopPropagation(); void purge([it.id]); }}>Xoá hẳn</button>
               </div>
             ))}
           </div>

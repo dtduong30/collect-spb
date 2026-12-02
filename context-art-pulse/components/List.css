@@ -1,7 +1,7 @@
 .lst { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 120px; }
 .lst-top { display: flex; gap: 8px; align-items: center; padding: 4px 26px 6px 20px; } /* right room for the Sakuga offset shadow */
 .lst-search { flex: 1; min-width: 0; }
-.lst-filter { flex: none; border: 1px solid var(--line); border-radius: 12px; color: var(--dim); }
+.lst-filter, .lst-dice { flex: none; border: 1px solid var(--line); border-radius: 12px; color: var(--dim); }
 .lst-filter[aria-expanded='true'], .lst-filter.on { border-color: var(--accent); color: var(--accent); }
 
 .lst-filter { position: relative; }
