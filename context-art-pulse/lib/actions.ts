@@ -173,7 +173,7 @@ export async function markWatched(itemId: string, now?: Date): Promise<string | 
   const item = await db.items.get(itemId);
   if (!item || item.kind !== 'watch') return undefined;
 
-  const existingLogs = await db.watch_logs.where('itemId').equals(itemId).toArray();
+  const existingLogs = (await db.watch_logs.where('itemId').equals(itemId).toArray()).filter((l) => !l.deletedAt);
 
   const logId = ulid();
 

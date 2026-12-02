@@ -6,7 +6,7 @@ import type { SavedFilter } from '@/lib/types';
 import type { ListWhich } from '@/lib/route';
 
 export const LIST_NAME: Record<Exclude<ListWhich, { filter: string }>, string> = {
-  later: 'Sẽ xem', watching: 'Đang xem', done: 'Đã xem', site: 'Site', person: 'Diễn viên', note: 'Note', review: 'Dọn',
+  later: 'Sẽ xem', watching: 'Đang xem', done: 'Đã xem', site: 'Site', person: 'Diễn viên', note: 'Note', review: 'Dọn', trash: 'Đã xoá', stats: 'Thống kê',
 };
 
 const same = (a: ListWhich, b: ListWhich) => (typeof a === 'string' ? a === b : typeof b !== 'string' && a.filter === b.filter);
@@ -18,9 +18,9 @@ type Props = {
 
 /** Desktop left column: counts per status and kind, saved filters, 🔒 at the bottom. */
 export default function Sidebar({ counts, filters, active, unlocked, onOpen, onAdd, onPalette, onLock }: Props) {
-  const row = (w: ListWhich, name: string, n: number) => (
+  const row = (w: ListWhich, name: string, n?: number) => (
     <button key={typeof w === 'string' ? w : 'f:' + w.filter} type="button" className="nav" aria-current={same(w, active) ? 'page' : undefined} onClick={() => onOpen(w)}>
-      <span>{name}</span><span className="n">{n}</span>
+      <span>{name}</span><span className="n">{n ?? ''}</span>
     </button>
   );
   return (
@@ -42,10 +42,13 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       {row('note', LIST_NAME.note, counts.note)}
       {filters.length > 0 && <div className="gap" />}
       {filters.map((f) => row({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}
+      <div className="gap" />
+      {row('stats', LIST_NAME.stats)}
+      {row('trash', LIST_NAME.trash)}
       <div className="grow" />
-      <div className="lockrow">
-        <Scope />
-        <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+      <div className="footer-card">
+        <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
+        {unlocked && <Scope variant="card" />}
       </div>
     </nav>
   );

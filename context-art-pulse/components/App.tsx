@@ -4,6 +4,7 @@ import { checkIdle, getSnapshot, lock, subscribe, touch, visible } from '@/lib/m
 import { counts, filmHosts, recent, peopleList } from '@/lib/views';
 import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/actions';
 import { commandList, exportJson, postLinkChecks } from '@/lib/commands';
+import { diaryCsv } from '@/lib/stats';
 import type { FilterQuery } from '@/lib/types';
 import { startSyncTriggers } from '@/lib/sync-client';
 import { fromHash, listOfRoute, toHash, type ListWhich, type Route } from '@/lib/route';
@@ -24,6 +25,8 @@ import Palette from './Palette';
 import SelectionBar from './SelectionBar';
 import TagInput from './TagInput';
 import UndoToast from './UndoToast';
+import Trash from './Trash';
+import Stats from './Stats';
 
 const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
@@ -147,6 +150,12 @@ export default function App() {
       a.download = `art-pulse-${new Date().toISOString().slice(0, 10)}.json`;
       a.click(); URL.revokeObjectURL(a.href);
     },
+    exportCsv: () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + diaryCsv(store, visible)], { type: 'text/csv;charset=utf-8' }));
+      a.download = `art-pulse-diary-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click(); URL.revokeObjectURL(a.href);
+    },
     logout: () => { const f = document.createElement('form'); f.method = 'post'; f.action = '/api/logout'; document.body.append(f); f.submit(); },
     saveFilter: () => {
       const name = prompt('')?.trim();
@@ -165,12 +174,14 @@ export default function App() {
   const middle = which === 'done' ? <Diary store={store} selectedId={selectedId} onOpen={openItem} />
     : which === 'site' ? <Sites store={store} selectedId={selectedId} onOpen={openItem} />
     : which === 'person' ? <People store={store} selectedId={selectedId} onOpen={openPerson} />
+    : which === 'trash' ? <Trash store={store} />
+    : which === 'stats' ? <Stats store={store} onOpen={openItem} />
     : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
     : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={openItem}
         selected={picked} onToggle={toggle} />;
 
   return (
-    <div className={'app' + (which === 'review' ? ' wide' : '')} data-view={dataView}>
+    <div className={'app' + (which === 'review' || which === 'stats' ? ' wide' : '')} data-view={dataView}>
       <RegisterSW />
       <Sidebar counts={view.counts} filters={view.filters} active={which} unlocked={mode.unlocked}
         onOpen={openList} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />

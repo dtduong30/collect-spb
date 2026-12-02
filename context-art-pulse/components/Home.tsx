@@ -42,6 +42,10 @@ export default function Home({ counts, filters, recent, unlocked, onOpen, onItem
         {tile('note', LIST_NAME.note, counts.note)}
         {filters.map((f) => tile({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}
       </div>
+      <div className="home-more">
+        <button type="button" className="chip" onClick={() => onOpen('stats')}>{LIST_NAME.stats}</button>
+        <button type="button" className="chip" onClick={() => onOpen('trash')}>{LIST_NAME.trash}</button>
+      </div>
       <div className="rows">
         {recent.map((it) => (
           <button key={it.id} type="button" className="row" onClick={() => onItem(it.id)}>

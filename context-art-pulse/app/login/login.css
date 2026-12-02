@@ -1,0 +1,18 @@
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+.login-card { display: grid; gap: 18px; width: 100%; max-width: 340px; }
+.login-brand { font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; margin-bottom: 14px; }
+.login-brand::after { content: ''; display: inline-block; width: 9px; height: 9px; margin-left: 4px; border-radius: 50%; background: var(--accent); }
+
+/* Sakuga-style: 2.4px light border, orange offset shadow; press sinks into the shadow */
+.login-in, .login-go { width: 100%; min-height: 52px; border: var(--sk-bw) solid var(--text); border-radius: var(--sk-r); background: var(--panel);
+  color: var(--text); box-shadow: 5px 6px 0 var(--accent); transition: transform 120ms ease, box-shadow 120ms ease, border-color var(--t); }
+.login-in { padding: 0 16px; font: 500 16px/1 var(--sans); letter-spacing: .08em; outline: none; }
+.login-in::placeholder { color: var(--dim); letter-spacing: 0; }
+.login-in:focus { border-color: var(--accent); }
+.login-in.bad { border-color: var(--accent); }
+.login-go { margin-top: 6px; display: grid; place-items: center; padding: 0 16px; font: italic 800 18px/1 var(--sans); letter-spacing: -.01em; cursor: pointer; }
+.login-go:hover { box-shadow: 7px 8px 0 var(--accent); transform: translate(-1px, -1px); }
+.login-go:active { box-shadow: 0 0 0 var(--accent); transform: translate(5px, 6px); }
+.login-err { margin: -6px 0 0; color: var(--accent); font: 12px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+@media (prefers-reduced-motion: reduce) { .login-in, .login-go { transition: none; } }

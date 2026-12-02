@@ -33,6 +33,11 @@
 .dt-log-date { color: var(--dim); width: 88px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .dt-log-stars { margin-left: auto; }
 .dt-log-re { color: var(--accent); font-size: 12px; margin-left: 4px; }
+.dt-log-input { width: 100%; min-height: 44px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 16px; line-height: 1.4; outline: none; color-scheme: dark; }
+.dt-log-input:focus { border-color: var(--accent); }
+.dt-log-input::placeholder { color: var(--dim); } /* no placeholder on date, but keep CSS anchor */
+.dt-log-x { min-width: 44px; height: 44px; padding: 0; font-size: 20px; color: var(--dim); float: right; }
+.dt-log-x:hover { color: var(--text); }
 
 .dt-note-page { flex: 1; min-height: 0; }
 .dt-note-body { width: 100%; }
@@ -53,3 +58,10 @@
 .dt-add { min-width: 32px; justify-content: center; font-size: 16px; border-style: dashed; }
 .dt-section .ti { margin-top: 8px; }
 .dt-format-row > .label { flex: 0 0 92px; } /* chips line up with the LINK field */
+/* diary row: date · stars · ↻ · ×, wrapping to two lines on narrow screens */
+.dt-log { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.dt-log .dt-log-input { width: auto; flex: 1 1 150px; max-width: 190px; }
+.dt-log .dt-log-stars { margin-inline-start: 0; }
+.dt-log .dt-log-x { float: none; margin-inline-start: auto; }
+.dt-log { padding-block: 10px; }
+.dt-log + .dt-log { border-top: 1px solid var(--line); }

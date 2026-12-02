@@ -69,6 +69,7 @@ export function commandList(ctx: {
   checkLinks: (ids: string[]) => Promise<void>;
   pin: () => void;
   exportData: () => Promise<void>;
+  exportCsv: () => void;
   logout: () => void;
   saveFilter: () => void;
   tag: (ids: string[]) => void;
@@ -89,9 +90,12 @@ export function commandList(ctx: {
     { id: 'filter', label: 'Lưu bộ lọc', terms: ['luu bo loc', 'filter'], needs: 'none', run: () => ctx.saveFilter() },
     { id: 'links', label: 'Kiểm tra link', terms: ['kiem tra link', 'links'], needs: 'selection', run: (ids) => ctx.checkLinks(ids) },
     { id: 'review', label: 'Dọn', terms: ['don', 'review'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'review' }) },
+    { id: 'stats', label: 'Thống kê', terms: ['thong ke', 'stats'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'stats' }) },
+    { id: 'trash', label: 'Đã xoá', terms: ['da xoa', 'thung rac', 'trash'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'trash' }) },
     { id: 'lock', label: 'Khoá', terms: ['khoa', 'lock'], needs: 'none', run: () => ctx.lock() },
     { id: 'pin', label: 'Đổi PIN', terms: ['doi pin', 'pin'], needs: 'none', run: () => ctx.pin() },
     { id: 'export', label: 'Xuất', terms: ['xuat', 'export'], needs: 'none', run: () => ctx.exportData() },
+    { id: 'export-csv', label: 'Xuất CSV', terms: ['xuat csv', 'csv'], needs: 'none', run: () => ctx.exportCsv() },
     { id: 'logout', label: 'Đăng xuất', terms: ['dang xuat', 'logout'], needs: 'none', run: () => ctx.logout() },
   ];
 }

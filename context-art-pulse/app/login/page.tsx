@@ -1,15 +1,19 @@
-const MSG: Record<string, string> = { wrong: 'Sai mật khẩu.', limit: 'Thử quá nhiều lần, đợi 1 phút.', config: 'Server chưa cấu hình mật khẩu.' };
+import './login.css';
 
+const MSG: Record<string, string> = { wrong: 'Sai mật khẩu', limit: 'Đợi 1 phút rồi thử lại', config: 'Server chưa có mật khẩu' };
+
+// Plain form POST (works before any JS loads); styled like the Sakuga input and button used in the app.
 export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams;
+  const err = e ? MSG[e] : undefined;
   return (
-    <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}>
-      <form method="post" action="/api/login" style={{ display: 'grid', gap: 12, width: '100%', maxWidth: 320 }}>
-        <label htmlFor="pw">Mật khẩu</label>
-        <input id="pw" name="password" type="password" autoComplete="current-password" required autoFocus
-          style={{ minHeight: 44, fontSize: 16, padding: '0 12px', background: '#1f252b', color: 'inherit', border: '1px solid #2c3440', borderRadius: 8 }} />
-        {e && MSG[e] && <p role="alert" style={{ color: '#ff9f40', margin: 0 }}>{MSG[e]}</p>}
-        <button style={{ minHeight: 44, fontSize: 16, background: '#00e054', color: '#14181c', border: 0, borderRadius: 8, fontWeight: 600 }}>Vào</button>
+    <main className="login">
+      <form method="post" action="/api/login" className="login-card">
+        <b className="login-brand">art-pulse</b>
+        <input className={'login-in' + (err ? ' bad' : '')} name="password" type="password" placeholder="Mật khẩu" aria-label="Mật khẩu"
+          autoComplete="current-password" enterKeyHint="go" required autoFocus aria-invalid={!!err} aria-describedby={err ? 'login-err' : undefined} />
+        {err && <p id="login-err" role="alert" className="login-err">{err}</p>}
+        <button className="login-go">Vào</button>
       </form>
     </main>
   );

@@ -4,6 +4,7 @@ import type { Store, Which } from '@/lib/views';
 import { listOf, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
+import { pickRandom } from '@/lib/stats';
 import type { Item, Format, TagGroup } from '@/lib/types';
 import Stars from './Stars';
 import { GROUPS, GROUP_NAME, groupOf } from '@/lib/tagGroup';
@@ -86,6 +87,13 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
   const active = (selFormat ? 1 : 0) + selTags.length;
 
   const hasFormats = which !== 'note';
+  const diceRef = useRef<Item | null>(null);
+  const roll = () => {
+    const pick = pickRandom(rows, diceRef.current ?? undefined);
+    if (!pick) return;
+    diceRef.current = pick;
+    onOpen(pick.id);
+  };
   const toggleTag = (t: string) => setSelTags((cur) => cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]);
 
   // Close regroup on Esc key
@@ -116,6 +124,17 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
             aria-label="Lọc" onClick={() => setFilterOpen((v) => !v)}>
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             {active > 0 && !filterOpen && <span className="lst-count">{active}</span>}
+          </button>
+        )}
+        {rows.length >= 2 && (
+          <button type="button" className="icon lst-dice" aria-label="🎲" onClick={roll}>
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3" y="3" width="14" height="14" rx="3" />
+              <circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none" />
+              <circle cx="13" cy="7" r="1.2" fill="currentColor" stroke="none" />
+              <circle cx="7" cy="13" r="1.2" fill="currentColor" stroke="none" />
+              <circle cx="13" cy="13" r="1.2" fill="currentColor" stroke="none" />
+            </svg>
           </button>
         )}
       </div>

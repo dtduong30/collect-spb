@@ -4,6 +4,7 @@ import type { Store } from '@/lib/views';
 import { titleOf, shownRating, siteAction } from '@/lib/views';
 import { addTag, editItem, markWatched, setRating, removeTag } from '@/lib/actions';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
+import { editLog, deleteLog } from '@/lib/logs';
 import Stars from './Stars';
 import ItemMenu from './ItemMenu';
 import TagInput from './TagInput';
@@ -183,13 +184,23 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
           <div className="dt-section">
             <span className="label">Nhật ký</span>
             <div className="rows">
-              {store.logs.filter((l) => l.itemId === item.id).map((l) => (
-                <div key={l.id} className="row dt-log">
-                  <span className="t dt-log-date">{l.watchedOn.slice(8, 10)}/{l.watchedOn.slice(5, 7)}/{l.watchedOn.slice(0, 4)}</span>
-                  <Stars value={l.rating ?? null} className="dt-log-stars" />
-                  {l.rewatch && <span className="dt-log-re">↻</span>}
-                </div>
-              ))}
+              {store.logs
+                .filter((l) => l.itemId === item.id)
+                .sort((a, b) => b.watchedOn.localeCompare(a.watchedOn) || b.id.localeCompare(a.id))
+                .map((l) => (
+                  <div key={l.id} className="row dt-log">
+                    <input
+                      type="date"
+                      value={l.watchedOn}
+                      className="dt-log-input"
+                      aria-label="Ngày xem"
+                      onChange={(e) => { void editLog(l.id, { watchedOn: e.target.value }); }}
+                    />
+                    <Stars value={l.rating ?? null} className="dt-log-stars" onChange={(v) => void editLog(l.id, { rating: v })} />
+                    <button type="button" className={`chip ${l.rewatch ? 'on' : ''}`} aria-pressed={l.rewatch} onClick={() => void editLog(l.id, { rewatch: !l.rewatch })}>↻</button>
+                    <button type="button" className="dt-log-x" aria-label="×" onClick={() => void deleteLog(l.id)}>×</button>
+                  </div>
+                ))}
             </div>
           </div>
         )}

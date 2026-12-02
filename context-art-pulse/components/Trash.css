@@ -1,0 +1,12 @@
+.trash { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 120px; }
+.trash-group { display: flex; flex-direction: column; gap: 6px; }
+.trash-group > .label { padding-inline: 20px; }
+.trash .rows { margin: 0 20px; display: flex; flex-direction: column; }
+.trash .row { display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 52px; padding: 12px 20px; border-bottom: 1px solid var(--line);
+  transition: background var(--t); }
+.trash .row:active { background: var(--panel); }
+.trash .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-date { font-family: var(--mono); font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trash .chip { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) { .trash .row { transition: none; } }
