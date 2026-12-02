@@ -6,7 +6,9 @@ const sampleCmds: Command[] = [
   { id: 'private', label: '🔒', terms: ['an', 'khoa', 'rieng'], needs: 'none', run: () => {} },
   { id: 'watched', label: 'Đã xem', terms: ['da xem', 'xem'], needs: 'selection', run: () => {} },
   { id: 'add', label: 'Thêm', terms: ['them', 'add'], needs: 'none', run: () => {} },
-  { id: 'kind', label: 'Đổi loại', terms: ['doi loai', 'kind'], needs: 'selection', run: () => {} },
+  { id: 'kind-watch', label: 'Đổi loại: Xem', terms: ['doi loai xem', 'kind xem'], needs: 'selection', run: () => {} },
+  { id: 'kind-site', label: 'Đổi loại: Site', terms: ['doi loai site', 'kind site'], needs: 'selection', run: () => {} },
+  { id: 'kind-note', label: 'Đổi loại: Note', terms: ['doi loai note', 'kind note'], needs: 'selection', run: () => {} },
 ];
 
 describe('matchCommands', () => {
@@ -26,6 +28,13 @@ describe('matchCommands', () => {
     const result = matchCommands(sampleCmds, '');
     expect(result.length).toBe(sampleCmds.length);
   });
+  it('kind commands match their Vietnamese prefix', () => {
+    const result = matchCommands(sampleCmds, 'doi loai');
+    const ids = result.map((c) => c.id);
+    expect(ids).toContain('kind-watch');
+    expect(ids).toContain('kind-site');
+    expect(ids).toContain('kind-note');
+  });
 });
 
 describe('available', () => {
@@ -34,7 +43,9 @@ describe('available', () => {
     const ids = result.map((c) => c.id);
     expect(ids).not.toContain('watched');
     expect(ids).not.toContain('later');
-    expect(ids).not.toContain('kind');
+    expect(ids).not.toContain('kind-watch');
+    expect(ids).not.toContain('kind-site');
+    expect(ids).not.toContain('kind-note');
     expect(ids).not.toContain('tag');
     expect(ids).not.toContain('links');
   });

@@ -106,7 +106,11 @@ h1, h2 { margin: 0; }
 .nav[aria-current='page'] .n { color: var(--text); }
 .side .gap { height: 14px; }
 .side .grow { flex: 1; }
-.side .lock { align-self: flex-start; }
+.side .lockrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scope { display: inline-flex; gap: 4px; }
+.scope .chip { min-height: 30px; padding: 0 10px; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.scoperow { display: flex; justify-content: flex-end; }
+.scoperow:empty { display: none; }
 
 /* iPhone home */
 .home { padding: calc(env(safe-area-inset-top) + 8px) 16px 24px; }

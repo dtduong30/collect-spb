@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { hasPin, setPin, unlockWithPin } from '@/lib/mode';
+import { dialogOpen } from '@/lib/keyboard';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'];
 
@@ -33,6 +34,8 @@ export default function Lock({ onClose, change = false }: { onClose: () => void;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ignore keys while another dialog (Thêm/⌘K) is open
+      if (dialogOpen()) return;
       if (e.key === 'Escape') onClose();
       else if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === 'Backspace') press('⌫');

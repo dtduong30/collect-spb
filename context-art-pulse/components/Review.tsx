@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getSnapshot, subscribe, visible } from '@/lib/mode';
 import { reviewQueue, suggestPeople, titleOf, type Store } from '@/lib/views';
 import { archive, editItem, triage } from '@/lib/actions';
+import { isEditableKey, dialogOpen, pinOpen } from '@/lib/keyboard';
 import './Review.css';
 
 export type ReviewProps = {
@@ -64,13 +65,13 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
     if (ids.length) void archive(ids);
   };
 
-  // keys 1-4 (desktop)
+  // keys 1-4 (desktop) — ignore when PIN open (dialog), when typing/editable, or when any dialog open
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && t.closest('input, textarea, [contenteditable="true"]')) return;
+      if (dialogOpen() || pinOpen()) return; // PIN pad or Thêm/⌘K open
+      if (isEditableKey(e)) return;
       const map: Record<string, Action> = { '1': 'keep', '2': 'watched', '3': 'dead', '4': 'later' };
       const action = map[e.key];
       if (action && card) { e.preventDefault(); fireAction(action); }
@@ -132,12 +133,15 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
   };
 
   const raw = card?.sources?.[0]?.raw ?? '';
+  const mode = getSnapshot();
   const suggestions = card
-    ? suggestPeople(raw, [...store.people.values()]).filter((p) => !card.people.includes(p.id))
+    ? suggestPeople(raw, [...store.people.values()]).filter((p) => !card.people.includes(p.id) && (!p.private || mode.unlocked))
     : [];
 
+  const savedRef = useRef(false);
   const saveTitle = async () => {
-    if (!card) return;
+    if (!card || savedRef.current) return;
+    savedRef.current = true;
     const t = draft.trim();
     if (t && t !== titleOf(card)) await editItem(card.id, { title: t });
     setEditing(false);
@@ -173,7 +177,7 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
                 enterKeyHint="done"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); void saveTitle(); }
+                  if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) void saveTitle(); }
                   else if (e.key === 'Escape') { e.preventDefault(); setEditing(false); }
                 }}
                 onBlur={() => void saveTitle()}
@@ -182,7 +186,7 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
               <button
                 type="button"
                 className="rv-title"
-                onClick={() => { setDraft(titleOf(card)); setEditing(true); }}
+                onClick={() => { setDraft(titleOf(card)); savedRef.current = false; setEditing(true); }}
               >
                 {titleOf(card)}
               </button>

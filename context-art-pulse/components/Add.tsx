@@ -8,7 +8,7 @@ import './Add.css';
 type Props = {
   open: boolean;
   onClose: () => void;
-  onSaved: (id: string, existed: boolean) => void;
+  onSaved: (id: string, existed: boolean, kind: (typeof KINDS)[number]) => void;
   isPrivate: boolean;
   filmHosts: Set<string>;
 };
@@ -51,10 +51,13 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
       const text = el?.value.trim();
       if (!el || !text) return;
       const { isPrivate, filmHosts, onSaved } = latest.current;
-      const r = await addEntry(KINDS[kind.current], text, { private: isPrivate, filmHosts });
+      const kindSaved: (typeof KINDS)[number] = KINDS[kind.current];
+      const r = await addEntry(kindSaved, text, { private: isPrivate, filmHosts });
+      // saving a note closes the dialog and opens the note editor for the body; other kinds keep the sheet for another entry
+      if (kindSaved === 'note') { d.close(); onSaved(r.id, r.existed, kindSaved); return; }
       if (r.existed || closeAfter) d.close();
       else { b.done(); el.value = ''; el.focus(); }
-      onSaved(r.id, r.existed);
+      onSaved(r.id, r.existed, kindSaved);
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.isComposing) return; // isComposing: a Vietnamese IME is still choosing a letter

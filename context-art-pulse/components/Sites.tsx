@@ -2,14 +2,15 @@
 import { useMemo } from 'react';
 import type { Store } from '@/lib/views';
 import { sitesByTag, titleOf } from '@/lib/views';
-import { visible } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import './Sites.css';
 
 type Props = { store: Store; selectedId?: string; onOpen(id: string): void };
 
 /** Site list: grouped by tag (multi-tag sites repeat), untagged last. Rows show title only. */
 export default function Sites({ store, selectedId, onOpen }: Props) {
-  const groups = useMemo(() => sitesByTag(store, visible), [store]);
+  const mode = useMode();
+  const groups = useMemo(() => sitesByTag(store, visible), [store, mode]);
   return (
     <div className="sit">
       {groups.map(({ tag, sites }) => (

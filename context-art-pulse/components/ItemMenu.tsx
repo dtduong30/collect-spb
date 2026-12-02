@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { Item, Kind } from '@/lib/types';
-import { archive, remove, restore, setKind, setPrivate, setStatus } from '@/lib/actions';
+import { archive, remove, restore, setKind, setPrivate, setStatus, markWatched } from '@/lib/actions';
+import { showUndo } from './UndoToast';
 import './ItemMenu.css';
 
 type Props = { item: Item; onDeleted(): void };
@@ -20,10 +21,6 @@ export default function ItemMenu({ item, onDeleted }: Props) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState(false);
-  const [toast, setToast] = useState<{ undo: () => Promise<void> } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -44,21 +41,12 @@ export default function ItemMenu({ item, onDeleted }: Props) {
   const onPrivate = () => run(() => setPrivate([item.id], !item.private));
   const onArchive = () => run(() => (item.archived ? restore([item.id]) : archive([item.id])));
 
+  // the toast lives in App (UndoToast): onDeleted() navigates back and unmounts this menu
   const onDelete = async () => {
     close();
     const undo = await remove([item.id]);
-    setToast({ undo });
+    showUndo(undo);
     onDeleted();
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 5000);
-  };
-
-  const undoDelete = async () => {
-    if (!toast) return;
-    const { undo } = toast;
-    setToast(null);
-    clearTimeout(toastTimer.current);
-    await undo();
   };
 
   return (
@@ -68,9 +56,13 @@ export default function ItemMenu({ item, onDeleted }: Props) {
         <div className="im-sheet" role="menu">
           {!sub ? (
             <>
-              <button type="button" role="menuitem" className={'im-item' + (item.status === 'later' ? ' on' : '')} onClick={() => onStatus('later')}>Sẽ xem</button>
-              <button type="button" role="menuitem" className={'im-item' + (item.status === 'watching' ? ' on' : '')} onClick={() => onStatus('watching')}>Đang xem</button>
-              <button type="button" role="menuitem" className={'im-item' + (item.status === 'done' ? ' on' : '')} onClick={() => onStatus('done')}>Đã xem</button>
+              {item.kind === 'watch' && (
+                <>
+                  <button type="button" role="menuitem" className={'im-item' + (item.status === 'later' ? ' on' : '')} onClick={() => onStatus('later')}>Sẽ xem</button>
+                  <button type="button" role="menuitem" className={'im-item' + (item.status === 'watching' ? ' on' : '')} onClick={() => onStatus('watching')}>Đang xem</button>
+                  <button type="button" role="menuitem" className={'im-item' + (item.status === 'done' ? ' on' : '')} onClick={() => run(() => markWatched(item.id))}>Đã xem</button>
+                </>
+              )}
               <button type="button" role="menuitem" className="im-item" onClick={() => setSub(true)}>Đổi loại ›</button>
               <button type="button" role="menuitem" className="im-item" aria-pressed={item.private} onClick={onPrivate}>🔒</button>
               {item.archived
@@ -88,11 +80,6 @@ export default function ItemMenu({ item, onDeleted }: Props) {
           )}
         </div>
       </dialog>
-      {toast && (
-        <div className="im-toast" role="status">
-          <button type="button" onClick={undoDelete}>Hoàn tác</button>
-        </div>
-      )}
     </>
   );
 }

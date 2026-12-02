@@ -33,6 +33,18 @@ describe('views.counts', () => {
     expect(c.watching).toBe(1);
     expect(c.done).toBe(1);
   });
+  it('counts statuses only for watch items', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'watch', status: 'later' }),
+      makeItem('i2', { kind: 'site', status: 'done' }),
+      makeItem('i3', { kind: 'note', status: 'watching' }),
+      makeItem('i4', { kind: 'watch', status: 'done' }),
+    ]);
+    const c = counts(s, allVis);
+    expect(c.later).toBe(1);
+    expect(c.watching).toBe(0);
+    expect(c.done).toBe(1);
+  });
   it('counts filters per name', () => {
     const s = makeStore([makeItem('i1', { kind: 'site', url: 'https://example.com' })]);
     s.filters.push({ ...base, id: 'f1', name: 'myfilter', query: { kind: 'site' }, private: false, position: 0 });
@@ -78,6 +90,20 @@ describe('views.shownRating', () => {
     ];
     expect(shownRating(makeItem('i1', { rating: 5 }), logs)).toBe(9);
   });
+  it('tie-break: same watchedOn picks higher id', () => {
+    const logs = [
+      makeLog('l_a', { watchedOn: '2026-01-15', rating: 3 }),
+      makeLog('l_z', { watchedOn: '2026-01-15', rating: 8 }),
+    ];
+    expect(shownRating(makeItem('i1'), logs)).toBe(8);
+  });
+  it('tie-break: later watchedOn wins regardless of id', () => {
+    const logs = [
+      makeLog('l_zzz', { watchedOn: '2026-01-10', rating: 9 }),
+      makeLog('l_aaa', { watchedOn: '2026-03-20', rating: 3 }),
+    ];
+    expect(shownRating(makeItem('i1'), logs)).toBe(3);
+  });
 });
 
 describe('views.listOf', () => {
@@ -89,6 +115,14 @@ describe('views.listOf', () => {
     ]);
     const list = listOf(s, allVis, 'later');
     expect(list.map((x) => x.id)).toEqual(['i2', 'i3', 'i1']);
+  });
+  it('later list only includes watch items', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'watch', addedAt: '2026-01-01T00:00:00Z', status: 'later' }),
+      makeItem('i2', { kind: 'site', addedAt: '2026-01-03T00:00:00Z', status: 'later' }),
+    ]);
+    const list = listOf(s, allVis, 'later');
+    expect(list.map((x) => x.id)).toEqual(['i1']);
   });
   it('note list', () => {
     const s = makeStore([
@@ -141,6 +175,18 @@ describe('views.diary', () => {
     expect(d[1].month).toBe('2026-01');
     expect(d[0].rows[0].log?.rewatch).toBe(true);
     expect(d[1].rows[0].log?.rewatch).toBe(false);
+  });
+  it('only counts watch items', () => {
+    const s = makeStore([
+      makeItem('i1', { kind: 'watch', status: 'done' }),
+      makeItem('i2', { kind: 'site', status: 'done' }),
+    ]);
+    s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2026-01-15', rating: 8 }));
+    s.logs.push(makeLog('l2', { itemId: 'i2', watchedOn: '2026-01-16', rating: 5 }));
+    const d = diary(s, allVis);
+    // only i1 → one group
+    expect(d.length).toBe(1);
+    expect(d[0].rows[0].item.id).toBe('i1');
   });
 });
 

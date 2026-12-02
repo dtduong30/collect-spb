@@ -1,25 +1,31 @@
 // PIN-only local gate: in-memory unlocked state, PIN hash in Dexie meta (local gate, not encryption).
+import { useSyncExternalStore } from 'react';
 import { db } from './local';
 import type { Item } from './types';
 
-export type ModeState = { unlocked: boolean };
+/** What an unlocked session shows: everything, only items without 🔒, or only 🔒 items. Locked always means 'public'. */
+export type Scope = 'all' | 'public' | 'private';
+export type ModeState = { unlocked: boolean; scope: Scope };
 const IDLE_MS = 5 * 60_000;
-let state: ModeState = { unlocked: false };
+let state: ModeState = { unlocked: false, scope: 'all' };
 const subs = new Set<() => void>();
 let last = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function set(next: ModeState) {
-  if (next.unlocked === state.unlocked) return;
+  if (next.unlocked === state.unlocked && next.scope === state.scope) return;
   state = next;
   subs.forEach((f) => f());
 }
 export const getSnapshot = () => state;
 export const subscribe = (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; };
+/** Re-renders on lock, unlock and scope changes; put the result in memo deps that use `visible`. */
+export const useMode = () => useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+export function setScope(scope: Scope) { if (state.unlocked) set({ ...state, scope }); }
 
 export function lock() {
   clearTimeout(timer);
-  set({ unlocked: false });
+  set({ unlocked: false, scope: 'all' });
 }
 /** Resets the idle timer; runs only while unlocked. */
 export function touch() {
@@ -31,7 +37,7 @@ export function touch() {
 }
 /** Call on visibilitychange/focus. */
 export function checkIdle() { if (state.unlocked && Date.now() - last > IDLE_MS) lock(); }
-function unlock() { last = Date.now(); set({ unlocked: true }); touch(); }
+function unlock() { last = Date.now(); set({ unlocked: true, scope: 'all' }); touch(); }
 // Changing the gate needs either no PIN yet or an unlocked session.
 async function mayChangeGate() { return state.unlocked || !(await db.meta.get('pin')); }
 export async function hasPin(): Promise<boolean> { return !!(await db.meta.get('pin')); }
@@ -61,4 +67,4 @@ export async function unlockWithPin(pin: string): Promise<boolean> {
 }
 
 export const visible = (it: Item) =>
-  !it.deletedAt && (state.unlocked || !it.private);
+  !it.deletedAt && (state.unlocked ? state.scope === 'all' || (state.scope === 'private') === it.private : !it.private);

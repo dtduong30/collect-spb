@@ -2,23 +2,25 @@
 import { useMemo } from 'react';
 import type { Store } from '@/lib/views';
 import { diary, titleOf } from '@/lib/views';
-import { visible } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import Stars from './Stars';
 import './Diary.css';
 
 type Props = { store: Store; selectedId?: string; onOpen(id: string): void };
 
 
-/** Month label from 'YYYY-MM': 'THÁNG 11'. The undated group is 'TRƯỚC ĐÓ'. */
+/** Month label from 'YYYY-MM': 'THÁNG 11 · 2026'. The undated group is 'TRƯỚC ĐÓ'. */
 export function monthLabel(month: string): string {
   if (!month) return 'TRƯỚC ĐÓ';
   const m = Number(month.slice(5, 7));
-  return 'THÁNG ' + m;
+  const yr = month.slice(0, 4);
+  return 'THÁNG ' + m + ' · ' + yr;
 }
 
 /** Đã xem diary: month groups, row = two-digit day · title · ↻ · stars. */
 export default function Diary({ store, selectedId, onOpen }: Props) {
-  const groups = useMemo(() => diary(store, visible), [store]);
+  const mode = useMode();
+  const groups = useMemo(() => diary(store, visible), [store, mode]);
   return (
     <div className="dia">
       {groups.map((g) => (

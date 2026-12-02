@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { checkIdle, getSnapshot, hasPin, lock, setPin, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
+import { checkIdle, getSnapshot, hasPin, lock, setPin, setScope, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
 import type { Item } from '../lib/types';
 
 const base = { updatedAt: '', deletedAt: null, seq: 0 };
@@ -21,6 +21,31 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe('mode', () => {
+  it('scope: unlocked shows all, Thường only public, 🔒 only private; locking resets it', async () => {
+    const pub = it_(), priv = it_({ private: true });
+    setScope('private'); // ignored while locked
+    expect([visible(pub), visible(priv)]).toEqual([true, false]);
+    await unlockWithPin('1234');
+    expect(getSnapshot().scope).toBe('all');
+    expect([visible(pub), visible(priv)]).toEqual([true, true]);
+    setScope('public');
+    expect([visible(pub), visible(priv)]).toEqual([true, false]);
+    setScope('private');
+    expect([visible(pub), visible(priv)]).toEqual([false, true]);
+    expect(visible(it_({ private: true, deletedAt: 'x' }))).toBe(false);
+    lock();
+    expect(getSnapshot().scope).toBe('all');
+    expect([visible(pub), visible(priv)]).toEqual([true, false]);
+  });
+  it('changing scope notifies subscribers', async () => {
+    await unlockWithPin('1234');
+    let calls = 0;
+    const off = subscribe(() => calls++);
+    setScope('private'); setScope('private');
+    expect(calls).toBe(1);
+    off();
+  });
+
   it('starts locked; wrong PIN stays locked; right PIN unlocks', async () => {
     expect(getSnapshot().unlocked).toBe(false);
     expect(await unlockWithPin('9999')).toBe(false);

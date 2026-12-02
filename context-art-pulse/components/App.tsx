@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { checkIdle, getSnapshot, lock, subscribe, touch, visible } from '@/lib/mode';
-import { counts, filmHosts, recent } from '@/lib/views';
+import { counts, filmHosts, recent, peopleList } from '@/lib/views';
 import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/actions';
 import { commandList, exportJson, postLinkChecks } from '@/lib/commands';
 import type { FilterQuery } from '@/lib/types';
@@ -23,6 +23,7 @@ import Add from './Add';
 import Palette from './Palette';
 import SelectionBar from './SelectionBar';
 import TagInput from './TagInput';
+import UndoToast from './UndoToast';
 
 const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
@@ -99,6 +100,11 @@ export default function App() {
     };
   }, []);
 
+  // Clear multi-select when lock state changes
+  useEffect(() => {
+    setPicked(new Set());
+  }, [mode.unlocked, mode.scope]);
+
   const go = (r: Route) => { location.hash = toHash(r); };
   const openList = (w: ListWhich) => go({ view: 'list', which: w });
   const openItem = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
@@ -110,16 +116,28 @@ export default function App() {
     const filters = store.filters.filter((f) => mode.unlocked || !f.private);
     return { filters, counts: counts(store, visible), recent: recent(store, visible, 8) };
   }, [store, mode]);
-  if (!store || !view) return <RegisterSW />;
-
   const which = listOfRoute(route);
   const selectedId = route.view === 'item' || route.view === 'person' ? route.id : undefined;
+  // Hide private things after lock: do not render Detail/PersonPage when not visible
+  const item = store && selectedId ? store.items.find((i) => i.id === selectedId) : undefined;
+  const itemHidden = !!store && route.view === 'item' && (!item || !visible(item));
+  const personHidden = !!store && route.view === 'person' && !!selectedId
+    && !peopleList(store, visible).some((p) => p.person.id === selectedId);
+  // Navigate back on mobile when routed item/person becomes hidden
+  useEffect(() => {
+    if ((itemHidden || personHidden) && innerWidth < 900) {
+      const r = route as any;
+      if (r.from) go(r.from);
+    }
+  }, [itemHidden, personHidden]);
   const openPerson = (id: string) => go({ view: 'person', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
   const dataView = route.view === 'home' ? 'home' : route.view === 'list' ? 'list' : 'detail';
-  const targets = picked.size ? [...picked] : selectedId && route.view === 'item' ? [selectedId] : [];
-  const nextKind = { watch: 'site', site: 'note', note: 'watch' } as const;
+  const targets = useMemo(
+    () => (picked.size ? [...picked] : selectedId && route.view === 'item' ? [selectedId] : []),
+    [picked, selectedId, route.view],
+  );
   // ponytail: the saved-filter name still uses the native prompt; TagInput-style field if it feels wrong
-  const commands = commandList({
+  const commands = useMemo(() => !store ? [] : commandList({
     open: go, addOpen: () => setAddOpen(true), lock,
     checkLinks: (ids) => postLinkChecks(ids, () => {}),
     pin: () => setPin(mode.unlocked ? 'change' : 'enter'),
@@ -139,9 +157,11 @@ export default function App() {
       void saveFilter(name, q, mode.unlocked);
     },
     tag: (ids) => setTagFor(ids),
-    kind: (ids) => { const it = store.items.find((i) => i.id === ids[0]); if (it) void setKind(ids, nextKind[it.kind]); },
+    kind: (ids, k) => void setKind(ids, k),
     togglePrivate: (ids) => setPrivate(ids, !ids.every((id) => store.items.find((i) => i.id === id)?.private)),
-  });
+  }), [store, mode, which, route]);
+  // every hook above runs on every render; render nothing until the local store has loaded
+  if (!store || !view) return <RegisterSW />;
   const middle = which === 'done' ? <Diary store={store} selectedId={selectedId} onOpen={openItem} />
     : which === 'site' ? <Sites store={store} selectedId={selectedId} onOpen={openItem} />
     : which === 'person' ? <People store={store} selectedId={selectedId} onOpen={openPerson} />
@@ -164,12 +184,16 @@ export default function App() {
       </section>
       <section className="detail" key={'d' + (selectedId ?? '')}>
         <header className="bar" />
-        {route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onDeleted={() => history.back()} />}
-        {route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
+        {!itemHidden && route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onDeleted={() => history.back()} />}
+        {!personHidden && route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
       </section>
       {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
-      <Add open={addOpen} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked} filmHosts={filmHosts(store)}
-        onSaved={(id, existed) => { if (existed) openItem(id); }} />
+      <Add open={addOpen} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={filmHosts(store)}
+        onSaved={(id, existed, kind) => {
+          if (kind === 'person') { if (existed) openPerson(id); }
+          else if (kind === 'note') { setAddOpen(false); openItem(id); }
+          else { if (existed) openItem(id); }
+        }} />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} store={store} selection={targets}
         openItem={openItem} openPerson={openPerson} commands={commands} />
       {picked.size > 0 && <SelectionBar ids={[...picked]} store={store} onClear={() => setPicked(new Set())} />}
@@ -180,6 +204,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <UndoToast />
     </div>
   );
 }

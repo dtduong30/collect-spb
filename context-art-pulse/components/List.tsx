@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Store, Which } from '@/lib/views';
 import { listOf, shownRating, titleOf } from '@/lib/views';
-import { visible } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
 import type { Item, Format, TagGroup } from '@/lib/types';
 import Stars from './Stars';
@@ -50,6 +50,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
     return () => el.removeEventListener('input', h);
   }, []);
 
+  const mode = useMode();
   const rows = useMemo(() => {
     const base = listOf(store, visible, which as Which);
     return base.filter((it) => {
@@ -60,7 +61,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
       if (selTags.length && !selTags.every((t) => it.tags.includes(t))) return false;
       return true;
     });
-  }, [store, which, q, selFormat, selTags]);
+  }, [store, which, q, selFormat, selTags, mode]);
 
   // tags of this list, most used first (ties alphabetical)
   const allTags = useMemo(() => {
@@ -68,7 +69,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
     for (const it of listOf(store, visible, which as Which)) for (const t of it.tags) n.set(t, (n.get(t) ?? 0) + 1);
     const name = (t: string) => store.tags.get(t)?.name ?? t;
     return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || fold(name(a)).localeCompare(fold(name(b))));
-  }, [store, which]);
+  }, [store, which, mode]);
   // one row per group; each row shows its most used tags (picked ones first) until "+N" opens it
   const [opened, setOpened] = useState<Set<TagGroup>>(new Set());
   const [regroup, setRegroup] = useState<string | null>(null);
@@ -86,6 +87,25 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
 
   const hasFormats = which !== 'note';
   const toggleTag = (t: string) => setSelTags((cur) => cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]);
+
+  // Close regroup on Esc key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRegroup(null);
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [regroup]);
+
+  // Close regroup on outside click
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (regroup && target && !target.closest('.lst-regroup')) setRegroup(null);
+    };
+    addEventListener('click', onClick);
+    return () => removeEventListener('click', onClick);
+  }, [regroup]);
 
   return (
     <div className="lst">

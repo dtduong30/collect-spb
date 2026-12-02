@@ -2,14 +2,15 @@
 import { useMemo } from 'react';
 import type { Store } from '@/lib/views';
 import { peopleList } from '@/lib/views';
-import { visible } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import './People.css';
 
 type Props = { store: Store; selectedId?: string; onOpen(personId: string): void };
 
 /** Diễn viên list: alphabetical by folded name, row = name … count. */
 export default function People({ store, selectedId, onOpen }: Props) {
-  const list = useMemo(() => peopleList(store, visible), [store]);
+  const mode = useMode();
+  const list = useMemo(() => peopleList(store, visible), [store, mode]);
   return (
     <div className="ppl">
       <div className="rows">

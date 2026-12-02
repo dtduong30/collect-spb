@@ -1,5 +1,6 @@
 'use client';
 import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
+import Scope from './Scope';
 import type { Counts } from '@/lib/views';
 import type { SavedFilter } from '@/lib/types';
 import type { ListWhich } from '@/lib/route';
@@ -42,7 +43,10 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       {filters.length > 0 && <div className="gap" />}
       {filters.map((f) => row({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}
       <div className="grow" />
-      <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+      <div className="lockrow">
+        <Scope />
+        <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+      </div>
     </nav>
   );
 }

@@ -1,6 +1,7 @@
 // Task 10: v2 item actions — offline writes to Dexie store
 import { type Item, type Kind, type WatchStatus, type Source, type FilterQuery, type Format, type Person, type Tag, type SavedFilter, type TagGroup } from './types';
 import { db, write, update, updateMany } from './local';
+import { scheduleSync } from './sync-client';
 import { canonUrl, parseLine, inferFormat, normCode, siteOf } from './parse';
 import { personId, tagId } from './names';
 import { ulid } from 'ulid';
@@ -165,12 +166,12 @@ export async function addEntry(
   return { id: newId, existed: false };
 }
 
-export async function markWatched(itemId: string, now?: Date): Promise<string> {
+export async function markWatched(itemId: string, now?: Date): Promise<string | undefined> {
   const date = now ?? new Date();
   const watchedOn = today(date);
 
   const item = await db.items.get(itemId);
-  if (!item) throw new Error(`Item ${itemId} not found`);
+  if (!item || item.kind !== 'watch') return undefined;
 
   const existingLogs = await db.watch_logs.where('itemId').equals(itemId).toArray();
 
@@ -201,6 +202,7 @@ export async function markWatched(itemId: string, now?: Date): Promise<string> {
     await db.outbox.add({ table: 'items', id: item.id });
   });
 
+  scheduleSync();
   return logId;
 }
 
@@ -221,9 +223,11 @@ export async function setRating(target: { itemId: string; logId?: string }, rati
       if (!item) return;
       const logs = await db.watch_logs.where('itemId').equals(target.itemId).toArray();
       if (logs.length > 0) {
-        // Update latest log (most recent by watchedOn or by insertion order)
-        // Sort by watchedOn descending to get latest
-        const latestLog = [...logs].sort((a, b) => b.watchedOn.localeCompare(a.watchedOn))[0];
+        // Latest by watchedOn, then id; take the last
+        const latestLog = [...logs].sort((a, b) => {
+          const c = a.watchedOn.localeCompare(b.watchedOn);
+          return c !== 0 ? c : a.id.localeCompare(b.id);
+        }).pop()!;
         const row = { ...latestLog, rating: rating ?? null, updatedAt: new Date().toISOString() };
         await db.watch_logs.put(row);
         await db.outbox.add({ table: 'watch_logs', id: row.id });
@@ -234,11 +238,12 @@ export async function setRating(target: { itemId: string; logId?: string }, rati
       }
     });
   }
+  scheduleSync();
 }
 
 export async function setStatus(ids: string[], status: WatchStatus): Promise<void> {
   await updateMany('items', ids, (cur) => {
-    if (!cur) return undefined;
+    if (!cur || cur.kind !== 'watch') return undefined;
     return { ...cur, status, updatedAt: new Date().toISOString() };
   });
 }
@@ -254,13 +259,7 @@ export async function setKind(ids: string[], kind: Kind): Promise<void> {
         status: null,
         format: null,
         code: null,
-        url: null,
-        linkState: null,
-        linkCheckedAt: null,
-        linkFailCount: 0,
-        fetchedTitle: null,
-        review: false,
-        rating: null,
+        // keep url, urlCanon, linkState, linkCheckedAt, linkFailCount, fetchedTitle; rating stays as is
         updatedAt: new Date().toISOString(),
       };
     }
@@ -381,6 +380,7 @@ export async function triage(id: string, action: 'keep' | 'watched' | 'dead' | '
     case 'later':
       break;
   }
+  scheduleSync();
 }
 
 export async function mergePeople(keepId: string, dropId: string): Promise<void> {
@@ -416,6 +416,7 @@ export async function mergePeople(keepId: string, dropId: string): Promise<void>
       await db.outbox.add({ table: 'items', id: item.id });
     }
   }
+  scheduleSync();
 }
 
 export async function saveFilter(name: string, query: FilterQuery, isPrivate: boolean): Promise<string> {
@@ -435,6 +436,12 @@ export async function editItem(id: string, patch: ItemEdit): Promise<void> {
       const url = patch.url?.trim() || null;
       next.url = url;
       next.urlCanon = url ? canonUrl(url) : null;
+      if (url !== cur.url) {
+        next.linkState = null;
+        next.linkCheckedAt = null;
+        next.linkFailCount = 0;
+        next.fetchedTitle = null;
+      }
     }
     return next;
   });

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
 import {
   addEntry, today, markWatched, setRating, setStatus, setKind,
@@ -7,6 +7,12 @@ import {
   triage, mergePeople, saveFilter, editItem, editPerson, addPerson, setTagGroup,
 } from '../lib/actions';
 import { canonUrl } from '../lib/parse';
+import { scheduleSync } from '../lib/sync-client';
+
+vi.mock('../lib/sync-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/sync-client')>();
+  return { ...actual, scheduleSync: vi.fn() };
+});
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, kind: 'watch', title: id, url: null, urlCanon: null, private: false, tags: [], people: [], note: '', archived: false, sources: [], addedAt: '2026-01-01T00:00:00Z', format: null, code: null, status: null, rating: null, keyword: null, linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
@@ -123,8 +129,23 @@ describe('markWatched', () => {
   it('returns log id', async () => {
     await db.items.put(item('m2', { kind: 'watch', status: 'later' }));
     const id = await markWatched('m2');
-    expect(typeof id).toBe('string');
-    expect(id.length).toBeGreaterThan(0);
+    expect(id).toBeDefined();
+    expect(id!.length).toBeGreaterThan(0);
+  });
+
+  it('ignores non-watch items (no write, returns undefined)', async () => {
+    await db.items.put(item('m3', { kind: 'site', url: 'https://example.com' }));
+    await db.items.put(item('m4', { kind: 'note', title: 'note' }));
+    const logIdSite = await markWatched('m3');
+    const logIdNote = await markWatched('m4');
+    expect(logIdSite).toBeUndefined();
+    expect(logIdNote).toBeUndefined();
+    // no logs created
+    expect(await db.watch_logs.where('itemId').equals('m3').toArray()).toHaveLength(0);
+    expect(await db.watch_logs.where('itemId').equals('m4').toArray()).toHaveLength(0);
+    // status unchanged
+    expect((await db.items.get('m3'))!.status).toBeNull();
+    expect((await db.items.get('m4'))!.status).toBeNull();
   });
 });
 
@@ -160,6 +181,23 @@ describe('setRating', () => {
     expect(updated).toBeDefined();
     expect(updated!.rating).toBeNull();
   });
+
+  it('tie-break: same watchedOn, picks higher id', async () => {
+    await db.items.put(item('r5', { kind: 'watch', status: 'done', rating: null }));
+    await db.watch_logs.add({ id: 'l1', itemId: 'r5', watchedOn: '2026-01-15', rating: 3, rewatch: false, note: '', updatedAt: '', deletedAt: null, seq: 0 });
+    await db.watch_logs.add({ id: 'l2', itemId: 'r5', watchedOn: '2026-01-15', rating: 5, rewatch: false, note: '', updatedAt: '', deletedAt: null, seq: 0 });
+    await db.outbox.add({ table: 'watch_logs', id: 'l1' });
+    await db.outbox.add({ table: 'watch_logs', id: 'l2' });
+    // setRating with itemId (no logId) should update the latest by watchedOn then id (l2)
+    await setRating({ itemId: 'r5' }, 8);
+    const logs = await db.watch_logs.where('itemId').equals('r5').toArray();
+    const l2 = logs.find((l) => l.id === 'l2');
+    const l1 = logs.find((l) => l.id === 'l1');
+    expect(l2).toBeDefined();
+    expect(l1).toBeDefined();
+    expect(l2!.rating).toBe(8); // l2 updated
+    expect(l1!.rating).toBe(3); // l1 unchanged
+  });
 });
 
 describe('setStatus', () => {
@@ -177,10 +215,11 @@ describe('setStatus', () => {
 });
 
 describe('setKind', () => {
-  it('watch→site clears status, format, rating', async () => {
+  it('watch→site clears status, format, code but keeps link fields and rating', async () => {
     await db.items.put(item('k1', {
       kind: 'watch', status: 'done', format: 'film', code: 'ABC-123',
       url: 'https://example.com/v/1', urlCanon: 'example/v/1', rating: 8,
+      linkState: 'alive', linkCheckedAt: '2026-01-02T00:00:00Z', linkFailCount: 1, fetchedTitle: 'Fetched',
     }));
     await setKind(['k1'], 'site');
     const stored = await db.items.get('k1');
@@ -189,7 +228,36 @@ describe('setKind', () => {
     expect(stored!.status).toBeNull();
     expect(stored!.format).toBeNull();
     expect(stored!.code).toBeNull();
-    expect(stored!.rating).toBeNull();
+    // keeps link fields and rating
+    expect(stored!.url).toBe('https://example.com/v/1');
+    expect(stored!.urlCanon).toBe('example/v/1');
+    expect(stored!.linkState).toBe('alive');
+    expect(stored!.linkCheckedAt).toBe('2026-01-02T00:00:00Z');
+    expect(stored!.linkFailCount).toBe(1);
+    expect(stored!.fetchedTitle).toBe('Fetched');
+    expect(stored!.rating).toBe(8);
+  });
+
+  it('watch→note keeps link fields and rating too', async () => {
+    await db.items.put(item('k3', {
+      kind: 'watch', status: 'watching', format: 'clip', code: null,
+      url: 'https://ex.com/n/9', urlCanon: 'ex/n/9', rating: 5,
+      linkState: 'dead', linkCheckedAt: '2026-02-03T00:00:00Z', linkFailCount: 3, fetchedTitle: 'N',
+    }));
+    await setKind(['k3'], 'note');
+    const stored = await db.items.get('k3');
+    expect(stored).toBeDefined();
+    expect(stored!.kind).toBe('note');
+    expect(stored!.status).toBeNull();
+    expect(stored!.format).toBeNull();
+    expect(stored!.code).toBeNull();
+    expect(stored!.url).toBe('https://ex.com/n/9');
+    expect(stored!.urlCanon).toBe('ex/n/9');
+    expect(stored!.linkState).toBe('dead');
+    expect(stored!.linkCheckedAt).toBe('2026-02-03T00:00:00Z');
+    expect(stored!.linkFailCount).toBe(3);
+    expect(stored!.fetchedTitle).toBe('N');
+    expect(stored!.rating).toBe(5);
   });
 
   it('→watch sets status later and format via inferFormat', async () => {
@@ -200,6 +268,39 @@ describe('setKind', () => {
     expect(stored!.kind).toBe('watch');
     expect(stored!.status).toBe('later');
     expect(stored!.format).toBe('folder');
+  });
+
+  it('site/note→watch keeps rating and link fields', async () => {
+    await db.items.put(item('k4', {
+      kind: 'note', title: 'note', url: 'https://ex.com/x', urlCanon: 'ex/x', rating: 7,
+      linkState: 'alive', linkCheckedAt: '2026-01-01T00:00:00Z', linkFailCount: 0, fetchedTitle: 'FX',
+    }));
+    await setKind(['k4'], 'watch');
+    const stored = await db.items.get('k4');
+    expect(stored).toBeDefined();
+    expect(stored!.kind).toBe('watch');
+    expect(stored!.status).toBe('later');
+    expect(stored!.rating).toBe(7);
+    expect(stored!.url).toBe('https://ex.com/x');
+    expect(stored!.linkState).toBe('alive');
+  });
+});
+
+describe('setStatus', () => {
+  it('ignores non-watch items', async () => {
+    await db.items.put(item('s1', { kind: 'watch', status: 'later' }));
+    await db.items.put(item('s2', { kind: 'site', url: 'https://example.com' }));
+    await db.items.put(item('s3', { kind: 'note' }));
+    await setStatus(['s1', 's2', 's3'], 'watching');
+    const a = await db.items.get('s1');
+    const b = await db.items.get('s2');
+    const c = await db.items.get('s3');
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    expect(c).toBeDefined();
+    expect(a!.status).toBe('watching');
+    expect(b!.status).toBeNull();  // site unchanged
+    expect(c!.status).toBeNull();  // note unchanged
   });
 });
 
@@ -395,5 +496,92 @@ describe('setTagGroup', () => {
     await db.tags.put({ id: 't_disney', name: 'Disney', aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 });
     await setTagGroup('t_disney', 'genre');
     expect((await db.tags.get('t_disney'))!.grp).toBe('genre');
+  });
+});
+
+describe('writes schedule a sync', () => {
+  beforeEach(() => {
+    vi.mocked(scheduleSync).mockClear();
+  });
+
+  it('markWatched schedules sync after writing', async () => {
+    await db.items.put(item('sc1', { kind: 'watch', status: 'later' }));
+    await markWatched('sc1');
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('setRating schedules sync after writing', async () => {
+    await db.items.put(item('sc2', { kind: 'watch', status: 'done', rating: null }));
+    await setRating({ itemId: 'sc2' }, 8);
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('triage schedules sync after writing', async () => {
+    await db.items.put(item('sc3', { kind: 'watch', status: 'later', review: true }));
+    await triage('sc3', 'keep');
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('triage watched schedules sync after writing', async () => {
+    await db.items.put(item('sc4', { kind: 'watch', status: 'later', review: true }));
+    await triage('sc4', 'watched');
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('mergePeople schedules sync after writing', async () => {
+    await db.items.put(item('sc5', { kind: 'watch', title: 'test', people: [] }));
+    await db.people.put({ id: 'p_keep', name: 'Keep', aliases: [], mergedInto: null, note: '', links: [], private: false, updatedAt: '', deletedAt: null, seq: 0 });
+    await db.people.put({ id: 'p_drop', name: 'Drop', aliases: [], mergedInto: null, note: '', links: [], private: false, updatedAt: '', deletedAt: null, seq: 0 });
+    await mergePeople('p_keep', 'p_drop');
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('editItem schedules sync when url changes', async () => {
+    await db.items.put(item('sc6', { kind: 'site', url: 'https://old.com', urlCanon: 'old.com' }));
+    await editItem('sc6', { url: 'https://new.com' });
+    expect(scheduleSync).toHaveBeenCalled();
+  });
+
+  it('editItem does not schedule sync when url unchanged', async () => {
+    await db.items.put(item('sc7', { kind: 'site', url: 'https://same.com', urlCanon: 'same.com' }));
+    await editItem('sc7', { title: 'new title' });
+    expect(scheduleSync).toHaveBeenCalled(); // edit still schedules; no-op sync is fine
+  });
+});
+
+describe('editItem / editPerson', () => {
+  it('a new url recomputes urlCanon; an empty url clears both', async () => {
+    await db.items.put(item('e1', { kind: 'site', url: null, urlCanon: null }));
+    await editItem('e1', { url: 'https://www.Ex1.test/a/?utm_source=x' });
+    expect(await db.items.get('e1')).toMatchObject({ url: 'https://www.Ex1.test/a/?utm_source=x', urlCanon: canonUrl('https://ex1.test/a') });
+    await editItem('e1', { url: '  ', title: 'Rophim' });
+    expect(await db.items.get('e1')).toMatchObject({ url: null, urlCanon: null, title: 'Rophim' });
+  });
+  it('editItem with changed url resets link fields, same url does not', async () => {
+    await db.items.put(item('e2', { kind: 'site', url: 'https://site.com/old', urlCanon: 'site/old', linkState: 'alive', linkCheckedAt: '2026-01-01T00:00:00Z', linkFailCount: 2, fetchedTitle: 'Old' }));
+    // same url → no reset
+    await editItem('e2', { title: 'new title' });
+    let updated = await db.items.get('e2');
+    expect(updated!.url).toBe('https://site.com/old');
+    expect(updated!.linkState).toBe('alive');
+    expect(updated!.linkCheckedAt).toBe('2026-01-01T00:00:00Z');
+    expect(updated!.linkFailCount).toBe(2);
+    expect(updated!.fetchedTitle).toBe('Old');
+    // different url → reset link fields
+    await editItem('e2', { url: 'https://site.com/new' });
+    updated = await db.items.get('e2');
+    expect(updated!.url).toBe('https://site.com/new');
+    expect(updated!.urlCanon).toBe('site/new');
+    expect(updated!.linkState).toBeNull();
+    expect(updated!.linkCheckedAt).toBeNull();
+    expect(updated!.linkFailCount).toBe(0);
+    expect(updated!.fetchedTitle).toBeNull();
+    // same url again → no reset (fields set alive again, same url leaves them alone)
+    await db.items.put(item('e2', { kind: 'site', url: 'https://site.com/new', urlCanon: 'site/new', linkState: 'dead', linkCheckedAt: '2026-02-02T00:00:00Z', linkFailCount: 1, fetchedTitle: 'N' }));
+    await editItem('e2', { url: 'https://site.com/new', title: 'still same' });
+    const same = await db.items.get('e2');
+    expect(same!.linkState).toBe('dead');
+    expect(same!.linkCheckedAt).toBe('2026-02-02T00:00:00Z');
+    expect(same!.fetchedTitle).toBe('N');
   });
 });

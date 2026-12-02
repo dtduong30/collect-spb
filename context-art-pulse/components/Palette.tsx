@@ -83,8 +83,8 @@ export default function Palette({ open, onClose, store, selection, openItem, ope
     setHighlighted(0);
   }, [query, store, selection, commands]);
 
-  const runSelected = useCallback(() => {
-    const res = results[highlighted];
+  const runAt = useCallback((i: number) => {
+    const res = results[i];
     if (!res) return;
     if (res.type === 'item') { openItem(res.id); closeDialog(); }
     else if (res.type === 'person') { openPerson(res.id); closeDialog(); }
@@ -95,7 +95,11 @@ export default function Palette({ open, onClose, store, selection, openItem, ope
       closeDialog();
       cmd.run(selection);
     }
-  }, [results, highlighted, commands, selection, openItem, openPerson, closeDialog]);
+  }, [results, commands, selection, openItem, openPerson, closeDialog]);
+
+  const runSelected = useCallback(() => {
+    runAt(highlighted);
+  }, [highlighted, runAt]);
 
   const moveHighlight = useCallback((delta: number) => {
     setHighlighted((h) => {
@@ -132,7 +136,7 @@ export default function Palette({ open, onClose, store, selection, openItem, ope
           const active = i === highlighted;
           return (
             <button key={r.id} type="button" className={`palette-row${active ? ' active' : ''}${r.archived ? ' archived' : ''}`}
-              onClick={() => { setHighlighted(i); runSelected(); }}>
+              onClick={() => runAt(i)}>
               <span className="palette-title">{r.title || r.label}</span>
               {r.kind && <span className="label">{r.kind}</span>}
             </button>

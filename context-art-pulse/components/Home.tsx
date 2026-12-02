@@ -1,5 +1,6 @@
 'use client';
 import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
+import Scope from './Scope';
 import type { Counts } from '@/lib/views';
 import { titleOf } from '@/lib/views';
 import type { Item, SavedFilter } from '@/lib/types';
@@ -28,6 +29,7 @@ export default function Home({ counts, filters, recent, unlocked, onOpen, onItem
           <button type="button" className="icon round plus" onClick={onAdd} aria-label="+"><PlusIcon /></button>
         </span>
       </header>
+      <div className="scoperow"><Scope /></div>
       {counts.review > 0 && (
         <button type="button" className="pill review" onClick={() => onOpen('review')}>{LIST_NAME.review} {counts.review}</button>
       )}

@@ -1,5 +1,6 @@
 import type { Route } from './route';
 import type { Store } from './views';
+import type { Kind } from './types';
 import { fold } from './fold';
 import { archive, markWatched, setStatus } from './actions';
 
@@ -71,7 +72,7 @@ export function commandList(ctx: {
   logout: () => void;
   saveFilter: () => void;
   tag: (ids: string[]) => void;
-  kind: (ids: string[]) => void;
+  kind: (ids: string[], kind: Kind) => void;
   togglePrivate: (ids: string[]) => Promise<void>;
 }): Command[] {
   return [
@@ -79,7 +80,9 @@ export function commandList(ctx: {
     { id: 'watched', label: 'Đã xem', terms: ['da xem', 'xem'], needs: 'selection', run: async (ids) => { for (const id of ids) await markWatched(id); } },
     { id: 'later', label: 'Sẽ xem', terms: ['se xem', 'later'], needs: 'selection', run: (ids) => setStatus(ids, 'later') },
     { id: 'watching', label: 'Đang xem', terms: ['dang xem', 'watching'], needs: 'selection', run: (ids) => setStatus(ids, 'watching') },
-    { id: 'kind', label: 'Đổi loại', terms: ['doi loai', 'kind'], needs: 'selection', run: (ids) => ctx.kind(ids) },
+    { id: 'kind-watch', label: 'Đổi loại: Xem', terms: ['doi loai xem', 'kind xem'], needs: 'selection', run: (ids) => ctx.kind(ids, 'watch') },
+    { id: 'kind-site', label: 'Đổi loại: Site', terms: ['doi loai site', 'kind site'], needs: 'selection', run: (ids) => ctx.kind(ids, 'site') },
+    { id: 'kind-note', label: 'Đổi loại: Note', terms: ['doi loai note', 'kind note'], needs: 'selection', run: (ids) => ctx.kind(ids, 'note') },
     { id: 'tag', label: 'Tag', terms: ['tag'], needs: 'selection', run: (ids) => ctx.tag(ids) },
     { id: 'private', label: '🔒', terms: ['an', 'khoa', 'rieng'], needs: 'selection', run: (ids) => ctx.togglePrivate(ids) },
     { id: 'archive', label: 'Lưu trữ', terms: ['luu tru', 'archive'], needs: 'selection', run: (ids) => archive(ids) },

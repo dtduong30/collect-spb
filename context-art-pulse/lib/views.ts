@@ -29,9 +29,9 @@ export function counts(s: Store, vis: (it: Item) => boolean): Counts {
     filters[f.name] = c;
   }
   return {
-    later: items.filter((i) => i.status === 'later').length,
-    watching: items.filter((i) => i.status === 'watching').length,
-    done: items.filter((i) => i.status === 'done').length,
+    later: items.filter((i) => i.kind === 'watch' && i.status === 'later').length,
+    watching: items.filter((i) => i.kind === 'watch' && i.status === 'watching').length,
+    done: items.filter((i) => i.kind === 'watch' && i.status === 'done').length,
     site: items.filter((i) => i.kind === 'site').length,
     person: peopleList(s, vis).length,
     note: items.filter((i) => i.kind === 'note').length,
@@ -58,7 +58,11 @@ export function titleOf(it: Item): string {
 export function shownRating(it: Item, logs: WatchLog[]): number | null {
   const itemLogs = logs.filter((l) => l.itemId === it.id);
   if (itemLogs.length === 0) return it.rating;
-  const latest = itemLogs.reduce((a, b) => (a.watchedOn > b.watchedOn ? a : b));
+  // latest by watchedOn, then id; take the last of the ordered pair
+  const latest = [...itemLogs].sort((a, b) => {
+    const c = a.watchedOn.localeCompare(b.watchedOn);
+    return c !== 0 ? c : a.id.localeCompare(b.id);
+  }).pop()!;
   return latest.rating != null ? latest.rating : it.rating;
 }
 
@@ -71,8 +75,8 @@ const byAddedDesc = (a: Item, b: Item) => new Date(b.addedAt).getTime() - new Da
 export function listOf(s: Store, vis: (it: Item) => boolean, which: Which): Item[] {
   const live = s.items.filter(vis).filter((i) => !i.archived);
   let out: Item[];
-  if (which === 'later') out = live.filter((i) => i.status === 'later');
-  else if (which === 'watching') out = live.filter((i) => i.status === 'watching');
+  if (which === 'later') out = live.filter((i) => i.kind === 'watch' && i.status === 'later');
+  else if (which === 'watching') out = live.filter((i) => i.kind === 'watch' && i.status === 'watching');
   else if (which === 'note') out = live.filter((i) => i.kind === 'note');
   else {
     const f = s.filters.find((x) => x.name === which.filter);
@@ -86,7 +90,7 @@ export function listOf(s: Store, vis: (it: Item) => boolean, which: Which): Item
 export type DiaryGroup = { month: string; rows: { log: WatchLog | null; item: Item }[] };
 
 export function diary(s: Store, vis: (it: Item) => boolean): DiaryGroup[] {
-  const done = s.items.filter(vis).filter((i) => !i.archived && i.status === 'done');
+  const done = s.items.filter(vis).filter((i) => !i.archived && i.kind === 'watch' && i.status === 'done');
   const groups = new Map<string, { log: WatchLog | null; item: Item }[]>();
   for (const item of done) {
     const logs = s.logs.filter((l) => l.itemId === item.id);

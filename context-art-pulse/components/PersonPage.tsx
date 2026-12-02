@@ -1,8 +1,8 @@
 'use client';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Store } from '@/lib/views';
 import { personItems, titleOf } from '@/lib/views';
-import { visible } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import { editPerson } from '@/lib/actions';
 import './PersonPage.css';
 
@@ -11,7 +11,16 @@ type Props = { store: Store; id: string; onOpen(itemId: string): void };
 /** Person detail: name, aliases/links/note, their items under SẼ XEM / ĐÃ XEM groups. */
 export default function PersonPage({ store, id, onOpen }: Props) {
   const person = store.people.get(id);
-  const { later, done } = useMemo(() => personItems(store, visible, id), [store, id]);
+  const mode = useMode();
+  const { later, done } = useMemo(() => personItems(store, visible, id), [store, id, mode]);
+  const noteRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // sync a pulled note while the field is idle; never touch it mid-typing
+  useEffect(() => {
+    const el = noteRef.current;
+    if (!el || !person || document.activeElement === el) return;
+    el.value = person.note;
+  }, [person?.note, person?.id]);
 
   if (!person) return <div className="pp" />;
 
@@ -35,7 +44,8 @@ export default function PersonPage({ store, id, onOpen }: Props) {
         )}
       </div>
       <div className="pp-note-wrap">
-        <textarea className="pp-note" defaultValue={person.note} onBlur={(e) => void editPerson(person.id, { note: e.target.value })} />
+        <textarea ref={noteRef} className="pp-note" defaultValue={person.note}
+          onBlur={(e) => { if (e.target.value !== person.note) void editPerson(person.id, { note: e.target.value }); }} />
       </div>
       {later.length > 0 && (
         <div className="pp-group">

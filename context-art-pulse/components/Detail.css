@@ -1,10 +1,18 @@
 .dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 16px 120px; max-width: 760px; }
 .dt-head { padding: 0 16px; }
-.dt-title { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
+.dt-title { cursor: text; font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
 .dt-title-input { font: inherit; font-size: 30px; font-weight: 700; letter-spacing: -.02em; width: 100%; border: 0; background: transparent; color: inherit; outline: 0; padding: 0; }
 
 .dt-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+/* KEYWORD / LINK rows (site + watch): 2-column grid, fixed label column, field fills the rest */
+.dt-field-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; padding: 0 16px; }
+.dt-field { width: 100%; min-height: 44px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; line-height: 1.4; outline: none; }
+.dt-field:focus { border-color: var(--accent); }
+.dt-field::placeholder { color: var(--dim); }
 .dt-format { color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.dt-format-row { flex-wrap: wrap; }
+.dt-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.dt-chips .chip { min-height: 44px; padding: 0 16px; font-size: 13px; }
 .dt-actions { display: flex; gap: 10px; padding: 0 16px; align-items: center; }
 .dt-pri { color: var(--accent); border-color: var(--accent); }
 .dt-link { text-decoration: none; min-height: 40px; }
@@ -15,6 +23,9 @@
 
 .dt-pills { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .dt-pill { min-height: 28px; padding: 0 11px; font-size: 10.5px; }
+.dt-pill-item { display: inline-flex; align-items: center; }
+.dt-pill-x { display: inline-grid; place-items: center; min-width: 44px; height: 44px; color: var(--dim); font-size: 16px; line-height: 1; border-radius: 999px; transition: color var(--t); }
+.dt-pill-x:hover { color: var(--text); }
 
 .dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 15px; line-height: 1.5; padding: 8px 0; }
 
@@ -41,3 +52,4 @@
 .dt-tag:hover .dt-x { opacity: 1; color: var(--text); }
 .dt-add { min-width: 32px; justify-content: center; font-size: 16px; border-style: dashed; }
 .dt-section .ti { margin-top: 8px; }
+.dt-format-row > .label { flex: 0 0 92px; } /* chips line up with the LINK field */
