@@ -103,16 +103,25 @@ npm run build && npm start
 Open `http://localhost:3000` yourself.
 - **Verify (AC 2–6, 9–12):** log in; the app opens locked (no private item, count, person or search hit); 🔒 → set a PIN (enter twice) → counts jump (Sẽ xem ~121 → ~690); ⌘K "bo gia" finds "Bố già"; Thêm saves one of each kind with Enter; Đã xem shows the month diary with half stars; Dọn shows a count and keys 1–4 work. Stop with `Ctrl+C`.
 
-### 2.5 Production database (irreversible)
-- **Explain:** this **drops all v1 production data** (author's call, 2026-12-01: nothing is carried over; `raw/` and the Notion export are the backup). Run it only after 2.4 looks right. The production string is a Secret: type it into a hidden prompt.
+### 2.5 Production database: copy `dev` exactly (irreversible)
+- **Explain:** production gets **exactly what `dev` holds now**, every edit made while trying v2 included (tags, tag groups, ratings, Dọn decisions, link states). No re-import. Two steps: (a) give production the v2 schema, which **drops all v1 production data** (author's call, 2026-12-01; `raw/` and the Notion export remain the backup); (b) copy the five tables from `dev` with `scripts/copy-db.ts`, which keeps ids, timestamps and the sync cursor, then checks both sides match. Run from `context-art-pulse/` in zsh. The production string is a Secret: it goes into a hidden prompt and is unset at the end.
 ```zsh
-read -rs 'DB?Production DATABASE_URL: ' && export DATABASE_URL=$DB && unset DB
-npx tsx scripts/migrate.ts                          # dry-run: must list 010_v2.sql and 011_tag_group.sql
-npx tsx scripts/migrate.ts --apply                  # DROPS v1 tables on production
-npx tsx scripts/import.ts --apply --check
-unset DATABASE_URL
+# 0. the two connection strings, never printed
+export FROM_DATABASE_URL="$(grep '^DATABASE_URL=' .env.local | cut -d= -f2- | tr -d '"')"   # dev (Vercel Development)
+read -rs 'TO?Production DATABASE_URL: ' && export TO_DATABASE_URL=$TO && unset TO
+
+# a. schema v2 on production
+DATABASE_URL=$TO_DATABASE_URL npx tsx scripts/migrate.ts            # dry-run: must list 010_v2.sql and 011_tag_group.sql
+DATABASE_URL=$TO_DATABASE_URL npx tsx scripts/migrate.ts --apply    # DROPS v1 tables on production
+
+# b. copy dev → production
+npx tsx scripts/copy-db.ts            # dry-run: FROM shows the dev counts, TO shows 0 rows in every table
+npx tsx scripts/copy-db.ts --apply    # copies in one transaction, then verifies
+
+unset FROM_DATABASE_URL TO_DATABASE_URL
 ```
-- **Verify:** Neon (branch `production`): `select count(*) from items;` equals the `dev` count from 2.3.
+- **Verify:** the `--apply` run prints `verify: TO matches FROM in every table`, and its final listing shows the same rows and max seq per table as FROM (on 2026-12-02: items 854, tags 161, people 23, watch_logs 3). If it prints `MISMATCH`, stop and send the two listings (counts only, no strings). Re-running `--apply` on a filled production is refused; `--apply --replace` empties production's five tables and copies again.
+- **Note:** do not edit on localhost (`dev`) between the dry-run and `--apply`, so what you checked is what gets copied.
 
 ### 2.6 Remove the Discord settings from Vercel
 - **Explain:** v2 has no Discord code; the old bot variables are dead weight.
