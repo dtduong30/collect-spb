@@ -123,20 +123,14 @@ unset FROM_DATABASE_URL TO_DATABASE_URL
 - **Verify:** the `--apply` run prints `verify: TO matches FROM in every table`, and its final listing shows the same rows and max seq per table as FROM (on 2026-12-02: items 854, tags 161, people 23, watch_logs 3). If it prints `MISMATCH`, stop and send the two listings (counts only, no strings). Re-running `--apply` on a filled production is refused; `--apply --replace` empties production's five tables and copies again.
 - **Note:** do not edit on localhost (`dev`) between the dry-run and `--apply`, so what you checked is what gets copied.
 
-### 2.6 Remove the Discord settings from Vercel
-- **Explain:** v2 has no Discord code; the old bot variables are dead weight.
-```zsh
-vercel env ls | grep -i discord          # see what exists
-vercel env rm DISCORD_BOT_TOKEN production
-vercel env rm DISCORD_CHANNELS production
-```
-- **Verify:** `vercel env ls | grep -ci discord` prints `0`.
+### 2.6 Discord settings in Vercel: kept
+- **Decision (2026-12-02):** v2 has no Discord code, but `DISCORD_BOT_TOKEN` and `DISCORD_CHANNELS` stay in Vercel for later use. Nothing reads them. To remove them later: `vercel link --project art-pulse` from the repo root, then `vercel env rm <NAME> production`.
 
 ### 2.7 Deploy: every merge into `master` builds on Vercel
 - **Explain:** Vercel's Git integration builds on every push. `master` is the one trunk for this repo: a push to `master` deploys production, a push to any other branch gives a preview URL. `vercel.json` sets the build command to `npm test && npm run build`, so a failing test stops the deploy. The Worker and `distool` live in the same repo; with Root Directory `context-art-pulse` and the Ignored Build Step on, their commits never start a Vercel build (the Worker still deploys with `wrangler`).
 - **Do (dashboard, once)**, Vercel → project `art-pulse` → Settings:
   1. **Build and Deployment → Framework Preset = Next.js**; **Root Directory = `context-art-pulse`**. Leave Build Command empty (vercel.json sets it).
-  2. **Functions → Function Region = Singapore (sin1)**, next to the Neon database.
+  2. **Functions → Function Region = Singapore (sin1)**, next to the Neon database. Done 2026-12-02; it applies from the next deployment.
   3. **Git → Connect Git Repository → GitHub → `dtduong30/collect-spb`** (install the Vercel GitHub app on that repo when asked).
   4. **Git → Ignored Build Step → Behavior = Only build if there are changes** (checked against the root directory, so Worker/distool commits are skipped). If the dashboard names differ, the same effect is "skip deployments when nothing changed under `context-art-pulse`".
   5. **Environments → Production → Branch Tracking = `master`**.
