@@ -38,7 +38,7 @@ async function run(fetcher: Fetcher) {
     if (!res.ok) throw new Error(`sync failed: ${res.status}`); // earlier batches are already cleared; the rest stay for next sync
     const r = (await res.json()) as SyncResult;
     for (const [k] of batch) unsent.delete(k); // pushed: the server copy in this response is now authoritative
-    await db.transaction('rw', [db.items, db.people, db.tags, db.sites, db.collections, db.outbox, db.meta], async () => {
+    await db.transaction('rw', [db.items, db.watch_logs, db.people, db.tags, db.saved_filters, db.outbox, db.meta], async () => {
       // an entry that was not in the snapshot is an edit made during the sync: keep it and its local row
       const mine = new Set((await db.outbox.toArray()).filter((e) => !sentNs.has(e.n!)).map((e) => e.table + ':' + e.id));
       for (const c of r.changes) { const k = c.table + ':' + c.row.id; if (!mine.has(k) && !unsent.has(k)) await (db as any)[c.table].put(c.row); }

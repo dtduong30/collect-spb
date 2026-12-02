@@ -9,7 +9,7 @@ export type RejectedRow = { table: string; id: string; error: string; row?: unkn
 type T<K extends Table> = EntityTable<RowOf[K], 'id'>;
 
 export const db = new Dexie('art-pulse') as Dexie & {
-  items: T<'items'>; people: T<'people'>; tags: T<'tags'>; sites: T<'sites'>; collections: T<'collections'>;
+  items: T<'items'>; watch_logs: T<'watch_logs'>; people: T<'people'>; tags: T<'tags'>; saved_filters: T<'saved_filters'>;
   outbox: EntityTable<OutboxEntry, 'n'>; meta: EntityTable<{ key: string; value: unknown }, 'key'>;
 };
 db.version(1).stores({
@@ -31,6 +31,24 @@ db.version(2).stores({
     if (!('aliases' in s)) await sites.put({ ...s, aliases: [], mergedInto: null });
     if (!('mergedInto' in s)) await sites.put({ ...s, mergedInto: null });
   }
+});
+db.version(3).stores({
+  items: 'id, kind, status, archived, review, addedAt, *people, *tags',
+  watch_logs: 'id, itemId, watchedOn',
+  people: 'id', tags: 'id', saved_filters: 'id', sites: null, collections: null,
+  outbox: '++n, table, id',
+  meta: 'key',
+}).upgrade(async (tx) => {
+  // v3: data tables changed; clear everything except the local-only pin
+  await Promise.all([
+    tx.table('items').clear(),
+    tx.table('watch_logs').clear(),
+    tx.table('people').clear(),
+    tx.table('tags').clear(),
+    tx.table('saved_filters').clear(),
+    tx.table('outbox').clear(),
+    tx.table('meta').delete('cursor'),
+  ]);
 });
 
 /** Stamps updatedAt, stores the row and queues it for sync in one transaction. */

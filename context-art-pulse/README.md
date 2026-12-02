@@ -1,20 +1,20 @@
 # art-pulse (context-art-pulse/)
 
-App cá nhân để lưu và tìm phim, video, site, thư mục và diễn viên của category Discord "Cinematic Realm". Thay cho các notepad online (protectedtext, sealnotes, hypernotepad). Dạng PWA chạy offline, đồng bộ qua Vercel + Neon, và đăng một chiều lên các forum Discord.
+App cá nhân, nơi duy nhất để lưu và tìm phim, clip, site, diễn viên và ghi chú (thường và 🔒). v2 gom dữ liệu một lần từ notepad online, Discord "Cinematic Realm" và Notion Watch List, rồi thay hẳn chúng. Dạng PWA chạy offline, đồng bộ qua Vercel + Neon. Không còn đăng lên Discord.
 
 Không liên quan tới Worker `$collect` ở `src/`; chỉ dùng chung repo.
 
-## Trạng thái (2026-11-25)
+## Trạng thái (2026-12-01)
 
-**Stage 1: spec bản nháp v2, chờ duyệt. Chưa có code app.**
+**v2 xây xong và nghiệm thu trên Neon `dev`; production chưa chuyển** (làm theo `RUNBOOK.md` mục 2.5 trở đi).
 
 | File | Nội dung |
 |---|---|
-| `docs/superpowers/specs/2026-11-25-art-pulse-design.md` | **Spec**: mục tiêu, schema SQL, giao thức sync, import, title fetch, Discord, UI, 14 tiêu chí nghiệm thu |
-| `docs/superpowers/specs/2026-11-25-art-pulse-prototype-verdict.md` | Kết quả 2 vòng prototype UI: cái gì được giữ, cái gì bị loại và vì sao |
-| `docs/superpowers/specs/art-pulse-prototype/` | Prototype tham khảo: `app.html` (UI đã chốt), `parse.js` (luật parse đã kiểm trên dữ liệu thật), `extract.py`. **Code thật không import từ đây.** |
-| `distool/dump-tabs.js`, `dump-discord.js`, `setup-cinematic.js` | Script chạy trong DevTools để dump notepad, dump Discord và tạo forum + tag |
-| `docs/FACTS.md` | Các sự thật và bẫy (grep, không đọc hết) |
+| `docs/superpowers/specs/2026-12-01-art-pulse-v2-design.md` | **Spec v2**: Sẽ xem / Đang xem / Đã xem + Site / Diễn viên / Note, nhật ký kiểu Letterboxd, kiểm tra link + Dọn, 🔒, 14 tiêu chí nghiệm thu |
+| `docs/superpowers/plans/2026-12-01-art-pulse-v2.md` | Kế hoạch 15 task |
+| `RUNBOOK.md` | Các bước chạy tay: schema v2, import, lên production, cài iPhone |
+| `raw/notion/` | Export Notion (git bỏ qua, chép tay giữa các máy như `raw/`) |
+| `public/sakuga-vfx/`, `public/fonts/` | Sakuga VFX (MIT) và Space Mono (OFL), chép nguyên file |
 
 ## Làm tiếp trên máy khác
 

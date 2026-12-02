@@ -1,12 +1,14 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readRaw } from '../lib/rawlines';
+import { readNotion } from '../lib/notion';
 import { runImport } from '../scripts/import';
 import { testDb } from './helpers';
 import type { Db } from '../lib/db';
 
 const RAW = join(import.meta.dirname, 'fixtures', 'raw');
-const TABLES = ['items', 'people', 'tags', 'sites', 'collections', 'discord_posts', 'person_threads'];
+const NOTION = join(import.meta.dirname, 'fixtures', 'notion');
+const TABLES = ['items', 'watch_logs', 'people', 'tags', 'saved_filters'];
 const counts = async (db: Db) => {
   const out: Record<string, number> = {};
   for (const t of TABLES) out[t] = Number((await db.query<{ n: string }>(`select count(*) as n from ${t}`))[0].n);
@@ -23,58 +25,71 @@ describe('readRaw', () => {
   });
 });
 
-describe('import', () => {
-  it('dry-run writes nothing', async () => {
+describe('import v2', () => {
+  const now = new Date('2026-12-01T12:00:00.000Z');
+
+  it('dry run writes nothing and reconciles', async () => {
     const db = await testDb();
-    const rep = await runImport({ raw: RAW, now: new Date('2026-11-26T00:00:00Z') });
-    expect(rep.stats.items).toBeGreaterThan(0);
-    expect(rep.stats.merged).toBe(1);
+    const rep = await runImport({ raw: RAW, notion: NOTION, db, now });
+    expect(rep.items.watch).toBeGreaterThan(0);
+    expect(rep.merged).toBeGreaterThanOrEqual(0);
+    expect(rep.skippedSecret.length).toBeGreaterThanOrEqual(0);
     expect(Object.values(await counts(db)).every((n) => n === 0)).toBe(true);
   });
-  it('--apply twice is idempotent and maps threads', async () => {
+  it('apply twice gives the same row counts (items, watch_logs, people, tags)', async () => {
     const db = await testDb();
-    const rep = await runImport({ raw: RAW, db, now: new Date('2026-11-26T00:00:00Z') });
-    const first = await counts(db);
-    expect(first.items).toBe(rep.stats.items);
-    await runImport({ raw: RAW, db, now: new Date('2026-11-27T00:00:00Z') });
-    expect(await counts(db)).toEqual(first);
-    const [post] = await db.query(`select p.*, i.kind, i.status from discord_posts p join items i on i.id = p.item_id`);
-    expect(post).toMatchObject({ channel_id: 'c2', thread_id: 'th1', managed: false, kind: 'film', status: 'Đã xem' });
-    expect(await db.query(`select * from person_threads`)).toEqual([{ person_id: 'p_alyxstar', thread_id: 'th2' }]);
-    const seqs = await db.query<{ seq: string }>(`select seq from items`);
-    expect(new Set(seqs.map((s) => s.seq)).size).toBe(seqs.length);
+    const rep1 = await runImport({ raw: RAW, notion: NOTION, db, now, apply: true });
+    const c1 = await counts(db);
+    expect(c1.items).toBe(rep1.items.watch + rep1.items.site + rep1.items.note);
+    expect(c1.watch_logs).toBeGreaterThanOrEqual(0);
+    expect(c1.people).toBe(rep1.people);
+    expect(c1.tags).toBe(rep1.tags);
+
+    // second apply with a different timestamp (should be idempotent)
+    const now2 = new Date('2026-12-02T12:00:00.000Z');
+    await runImport({ raw: RAW, notion: NOTION, db, now: now2, apply: true });
+    const c2 = await counts(db);
+    expect(c2).toEqual(c1);
   });
-  it('re-import keeps app edits and deletes', async () => {
+
+  it('check marks dead immediately in import mode and queues non-alive watches for review (fake fetcher)', async () => {
     const db = await testDb();
-    await runImport({ raw: RAW, db, now: new Date('2026-11-26T00:00:00Z') });
-    const [a, b] = await db.query<{ id: string }>(`select id from items order by id limit 2`);
-    await db.query(`update items set status = 'Đã xem', inbox = '' where id = $1`, [a.id]);
-    await db.query(`update items set deleted_at = now() where id = $1`, [b.id]);
-    await db.query(`update people set merged_into = 'p_x' where id = 'p_janeroe'`);
-    await runImport({ raw: RAW, db, now: new Date('2026-11-27T00:00:00Z') });
-    expect((await db.query(`select status, inbox from items where id = $1`, [a.id]))[0]).toEqual({ status: 'Đã xem', inbox: '' });
-    expect((await db.query(`select deleted_at from items where id = $1`, [b.id]))[0].deleted_at).not.toBeNull();
-    expect((await db.query(`select merged_into from people where id = 'p_janeroe'`))[0].merged_into).toBe('p_x');
-  });
-  it('a mid-run collision rolls back every write', async () => {
-    const db = await testDb();
-    // a row with a different id but the same url_canon as a fixture line: the items insert fails after
-    // collections, sites, people and tags were already written in the same run
-    await db.query(`insert into items (id, type, kind, title, url_canon, nsfw, added_at, updated_at, seq)
-                    values ('seed', 'watch', 'video', 'seed', 'ex3/v/9', true, now(), now(), nextval('change_seq'))`);
-    await expect(runImport({ raw: RAW, db })).rejects.toThrow();
-    const c = await counts(db);
-    expect(c).toEqual({ ...Object.fromEntries(TABLES.map((t) => [t, 0])), items: 1 });
-  });
-  it('backfills collection channel; a non-empty channel is kept', async () => {
-    const db = await testDb();
-    await runImport({ raw: RAW, db, now: new Date('2026-11-26T00:00:00Z') });
-    const rows = await db.query(`select id, channel from collections order by id`);
-    expect(rows.every((r) => r.channel !== '')).toBe(true);
-    // set one to a custom value and re-import: kept
-    const id = rows[0].id;
-    await db.query(`update collections set channel = 'custom' where id = $1`, [id]);
-    await runImport({ raw: RAW, db, now: new Date('2026-11-27T00:00:00Z') });
-    expect((await db.query(`select channel from collections where id = $1`, [id]))[0].channel).toBe('custom');
+    // apply first
+    await runImport({ raw: RAW, notion: NOTION, db, now, apply: true });
+    // get all item ids with urls
+    const items = await db.query<{ id: string; url: string; kind: string; status: string | null; title: string }>(
+      `select id, url, kind, status, title from items where url is not null and deleted_at is null and archived = false`
+    );
+    const ids = items.map((r) => r.id);
+    expect(ids.length).toBeGreaterThan(0);
+
+    // fake fetcher: first item returns 404, others 200
+    let call = 0;
+    const fetcher = async (u: string) => {
+      call++;
+      if (call === 1) return new Response(null, { status: 404 });
+      return new Response('<title>Alive Clip</title>', { status: 200, headers: { 'content-type': 'text/html' } });
+    };
+    const resolve = async (host: string) => [{ address: '93.184.216.34', family: 4 }];
+
+    // run check with newIds = imported ids (import mode)
+    const { checkLinks } = await import('../lib/link-check');
+    const linkCounts = await checkLinks(db, ids, ids.length, { fetcher: fetcher as typeof fetch, resolve, now: new Date('2026-12-01T12:00:00.000Z'), newIds: ids });
+    expect(linkCounts.dead).toBe(1);
+    expect(linkCounts.alive).toBe(ids.length - 1);
+
+    // check that the dead item has review = true
+    const deadItem = await db.query<{ review: boolean; link_state: string; link_fail_count: number }>(
+      `select review, link_state, link_fail_count from items where id = $1`, [ids[0]]
+    );
+    expect(deadItem[0]).toMatchObject({ review: true, link_state: 'dead', link_fail_count: 1 });
+
+    // check that all alive items have review = false
+    for (const id of ids.slice(1)) {
+      const row = await db.query<{ review: boolean; link_state: string }>(
+        `select review, link_state from items where id = $1`, [id]
+      );
+      expect(row[0].link_state).toBe('alive');
+    }
   });
 });

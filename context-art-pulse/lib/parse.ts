@@ -1,5 +1,6 @@
 // Port of docs/superpowers/specs/art-pulse-prototype/parse.js (parseLine and helpers). Shared by importer and quick add.
 import { fold, key } from './fold';
+import type { Format } from './types';
 
 export type RawLine = {
   src: string; grp: string; ch?: string; nsfw: boolean | null; tags: string[]; t: string; ts?: string;
@@ -24,9 +25,20 @@ const BARE_DOMAIN = /^[\w-]+(\.[\w-]+)+(\/\S*)?$/i;
 // ponytail: `ppv` optional so `fc2 3692007` is a code too (ruling, asked the author)
 const CODE_RE = /^(fc2[- ]?(?:ppv[- ]?)?\d{5,8}|[a-z]{2,6}[- ]?\d{3,5})\b\s*(.*)$/i;
 const CODE_STOP = new Set(['tap', 'top', 'phim', 'duong', 'missav', 'part', 'ep', 'full', 'best', 'pic']);
-const NOTEPAD = /sealnotes|hypernotepad|protectedtext/i;
-export const PERF_THREADS = new Set(['Alyx Star', 'Kayden kross', 'Blake Blossoms', 'Kylie Shay']);
 const STATUS: Record<string, Status> = { 'da xem': 'Đã xem', 'se xem': 'Sẽ xem', 'chua xem': 'Sẽ xem', 'dag xem do': 'Đang xem', 'dang xem do': 'Đang xem' };
+const NOTEPAD = /sealnotes|hypernotepad|protectedtext/i;
+
+export const PERF_THREADS = new Set(['Alyx Star', 'Kayden kross', 'Blake Blossoms', 'Kylie Shay']);
+// Profile/social hosts whose links belong on a person record, not as watch items.
+export const PROFILE_HOSTS = /(?:^|\.)(?:onlyfans\.com|fansly\.com|x\.com|twitter\.com|instagram\.com|linktr\.ee)$/;
+
+/** Shared with Task 10: folder hosts → folder, known film hosts → film, otherwise clip; null → clip. */
+export function inferFormat(url: string | null, filmHosts: Set<string>): Format {
+  if (!url) return 'clip';
+  if (siteOf(url).folder) return 'folder';
+  if (filmHosts.has(host(url))) return 'film';
+  return 'clip';
+}
 
 // folder hosts get a fixed site; every other host collapses mirrors by label (porn93.cc = porn93.vip, missav123 = missav)
 const FOLDER_SITES: [RegExp, string][] = [[/mega\.nz/, 'Mega'], [/drive\.google|docs\.google/, 'Google Drive'], [/disk\.yandex/, 'Yandex Disk'], [/fshare/, 'Fshare'], [/mypikpak/, 'PikPak'], [/terabox/, 'TeraBox'], [/bunkr\./, 'Bunkr']];
@@ -50,17 +62,6 @@ export function canonUrl(u: string): string {
   } catch {
     return u.toLowerCase();
   }
-}
-
-// tag groups keep the filter list short: one row per group, top values only
-const TAG_GROUPS: [ReturnType<typeof tagGroup>, RegExp][] = [
-  ['gu', /must|gu|old but gold|perfect|ngon|xinh|oke|đẹp|dep|hay|top|best|luu tru|lưu trữ/],
-  ['body', /vu|vú|mong|mông|dit|đít|ngực|nguc|da |da$|dang|dáng|tits|ass|boob|chân|chan/],
-  ['vùng', /viet|việt|asia|jav|au my|âu mỹ|french|korea|han|nhật|nhat|china|trung|thai|latina|arab/],
-  ['thể loại', /milf|anal|teen|lesbian|amateur|pov|cosplay|massage|hentai|vintage|sex art|tàu|tau|hài|hành động|hoạt hình|giả tưởng|kinh dị|tâm lý|cổ trang|phim/],
-];
-export function tagGroup(t: string): 'gu' | 'body' | 'vùng' | 'thể loại' | 'khác' {
-  return (TAG_GROUPS.find(([, re]) => re.test(t.toLowerCase())) || ['khác'])[0];
 }
 
 const isName = (s: string) => /^[A-Z][a-zA-Z'.-]+(\s+[A-Za-z][a-zA-Z'.-]+){1,2}$/.test(s) && !/\b(of|and|the|vu|da|link|full|hot|best|new)\b/i.test(s);
@@ -161,16 +162,6 @@ export function parseLine(r: RawLine): Draft {
   if (/Safe-text/.test(r.grp) || /^[0-9a-f]{12,}$/i.test(t) || /^[a-z]+\s+-\s+\d{3,}$/.test(t)) it.secret = true;
   if (/girlsdoporn/i.test(t)) it.flag = true;
   return it;
-}
-
-/** Non-empty reason → the item waits in the inbox. */
-export function inboxReason(d: Draft): string {
-  if (d.flag) return 'Cần bạn quyết';
-  if (d.maybe) return 'Có phải tên người?';
-  if (d.kind === 'query') return 'Tiêu đề cần tìm';
-  if (d.kind === 'note') return 'Không rõ là gì';
-  if (d.kind === 'video' && !d.people.length && !d.tags.length && (d.titleFromSlug || !d.title)) return 'Link chưa có mô tả';
-  return '';
 }
 
 // a title with no letters/digits (emoji, punctuation) falls back to its folded text so different lines stay apart

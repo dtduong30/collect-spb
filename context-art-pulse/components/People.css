@@ -1,0 +1,9 @@
+.ppl { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 120px; }
+.ppl .row { border-bottom: 1px solid var(--line); }
+.ppl .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppl .row .ppl-n { color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.ppl .row:active { background: var(--panel); }
+
+@media (prefers-reduced-motion: reduce) { .ppl .row { transition: none; } }
+/* rows run edge to edge; everything else keeps the shared 20px gutter */
+.ppl > :not(.rows):not(.ppl-group), .ppl .label { padding-inline: 20px; }

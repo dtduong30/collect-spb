@@ -8,5 +8,8 @@ const root = '.next/static';
 const files = readdirSync(root, { recursive: true, withFileTypes: true })
   .filter((d) => d.isFile())
   .map((d) => '/_next/static/' + relative(root, join(d.parentPath, d.name)).split('\\').join('/'));
+// public/ files the shell needs offline (fonts, vendored Sakuga scripts) are precached too
+for (const dir of ['sakuga-vfx', 'fonts'])
+  for (const f of readdirSync(join('public', dir))) if (/\.(js|ttf)$/.test(f)) files.push(`/${dir}/${f}`);
 writeFileSync('public/sw-manifest.js', `self.SW = ${JSON.stringify({ id, files })};\n`);
 console.log(`sw-manifest: ${files.length} files, build ${id}`);

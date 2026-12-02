@@ -33,8 +33,8 @@ self.addEventListener('fetch', (e) => {
     }).catch(async () => (await caches.match('/')) || Response.error()));
     return;
   }
-  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
-    // Hashed build files never change: cache first.
+  if (/^\/(_next\/static|icons|fonts|sakuga-vfx)\//.test(url.pathname)) {
+    // Hashed build files and vendored files never change between builds: cache first.
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;

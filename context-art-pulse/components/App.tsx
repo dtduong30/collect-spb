@@ -1,156 +1,185 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db, update } from '@/lib/local';
-import * as mode from '@/lib/mode';
-import { lazySearch } from '@/lib/search';
-import { personPageOk, sitePageOk } from '@/lib/selectors';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { checkIdle, getSnapshot, lock, subscribe, touch, visible } from '@/lib/mode';
+import { counts, filmHosts, recent } from '@/lib/views';
+import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/actions';
+import { commandList, exportJson, postLinkChecks } from '@/lib/commands';
+import type { FilterQuery } from '@/lib/types';
 import { startSyncTriggers } from '@/lib/sync-client';
-import type { Collection, Person, Site, Tag } from '@/lib/types';
-import Detail from './Detail';
-import Header from './Header';
-import Inbox from './Inbox';
-import QuickAdd from './QuickAdd';
+import { fromHash, listOfRoute, toHash, type ListWhich, type Route } from '@/lib/route';
+import { useStore } from './useStore';
+import Sidebar, { LIST_NAME } from './Sidebar';
+import Home from './Home';
+import Lock from './Lock';
 import RegisterSW from './RegisterSW';
-import Settings from './Settings';
-import ItemList from './ItemList';
-import TabBar, { type Tab } from './TabBar';
-import Nguoi from './Nguoi';
-import Nguon from './Nguon';
-import Xem from './Xem';
+import List from './List';
+import Diary from './Diary';
+import Sites from './Sites';
+import People from './People';
+import Detail from './Detail';
+import PersonPage from './PersonPage';
+import Review from './Review';
+import Add from './Add';
+import Palette from './Palette';
+import SelectionBar from './SelectionBar';
+import TagInput from './TagInput';
 
-export type Ctx = { people: Map<string, Person>; tags: Map<string, Tag>; sites: Map<string, Site>; collections: Map<string, Collection> };
+const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
-const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
-
+/**
+ * Shell (spec §6.4). Desktop ≥ 900 px: sidebar | list | detail. iPhone: one view at a time (home → list → detail),
+ * chosen by `data-view` in CSS. The route lives in location.hash so back/forward work.
+ */
 export default function App() {
-  const m = useSyncExternalStore(mode.subscribe, mode.getSnapshot, mode.getSnapshot);
-  const items = useLiveQuery(() => db.items.toArray(), [], []);
-  const people = useLiveQuery(() => db.people.toArray(), [], []);
-  const tags = useLiveQuery(() => db.tags.toArray(), [], []);
-  const sites = useLiveQuery(() => db.sites.toArray(), [], []);
-  const collections = useLiveQuery(() => db.collections.toArray(), [], []);
-  const [tab, setTab] = useState<Tab>('xem');
-  const [personId, setPersonId] = useState<string | null>(null);
-  const [siteId, setSiteId] = useState<string | null>(null);
-  const [channel, setChannel] = useState<string | null>(null);
-  const [thread, setThread] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const [selId, setSelId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [deleted, setDeleted] = useState<string | null>(null); // item id the 8 s "Đã xoá · Hoàn tác" bar can bring back
-  const [undoErr, setUndoErr] = useState('');
-  const qRef = useRef<HTMLInputElement>(null);
+  const store = useStore();
+  const mode = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const [route, setRoute] = useState<Route>(() => fromHash(location.hash));
+  const [pin, setPin] = useState<null | 'enter' | 'change'>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [tagFor, setTagFor] = useState<string[] | null>(null);
 
-  useEffect(() => startSyncTriggers(), []);
-  useEffect(() => { if (!undoErr) return; const t = setTimeout(() => setUndoErr(''), 8000); return () => clearTimeout(t); }, [undoErr]);
-  useEffect(() => { if (!deleted) return; const t = setTimeout(() => setDeleted(null), 8000); return () => clearTimeout(t); }, [deleted]);
-  // soft delete (deletedAt syncs; the server takes any Discord post down); undo clears it again
-  const del = async (id: string) => {
-    try { await update('items', id, (c) => ({ ...c, deletedAt: new Date().toISOString() })); setSelId(null); setUndoErr(''); setDeleted(id); }
-    catch { setUndoErr('Không xoá được, thử lại.'); }
-  };
-  const undoDel = async () => {
-    const id = deleted;
-    setDeleted(null);
-    if (id) try { await update('items', id, (c) => ({ ...c, deletedAt: null })); } catch { setUndoErr('Không hoàn tác được, thử lại.'); }
-  };
   useEffect(() => {
-    const touch = () => mode.touch();
-    const idle = () => mode.checkIdle(); // timers stop while a PWA is suspended
-    const key = (e: KeyboardEvent) => {
-      touch();
-      const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
-      if (e.key === '/' && !typing) { e.preventDefault(); qRef.current?.focus(); }
-      if (e.key === 'n' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setAdding(true); }
-      if (e.key === 'Escape' && !typing) setSelId(null);
+    const onHash = () => setRoute(fromHash(location.hash));
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((o) => !o); }
+      else if (e.key === 'Escape' && picked.size) setPicked(new Set());
     };
-    addEventListener('pointerdown', touch);
-    addEventListener('keydown', key);
-    addEventListener('focus', idle);
-    document.addEventListener('visibilitychange', idle);
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [picked]);
+  useEffect(() => { setPicked(new Set()); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
+  useEffect(() => startSyncTriggers(), []);
+  // iPhone: swipe right from the left edge goes back (no back buttons). The page follows the finger.
+  useEffect(() => {
+    const app = () => document.querySelector<HTMLElement>('.app');
+    let x0 = 0, y0 = 0, on = false;
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0];
+      on = innerWidth < 900 && t.clientX < 28 && location.hash.length > 2 && !document.querySelector('dialog[open]');
+      x0 = t.clientX; y0 = t.clientY;
+    };
+    const move = (e: TouchEvent) => {
+      if (!on) return;
+      const t = e.touches[0], dx = t.clientX - x0;
+      if (Math.abs(t.clientY - y0) > 40 && dx < 30) { on = false; app()?.style.removeProperty('--swipe'); return; } // a vertical scroll
+      app()?.style.setProperty('--swipe', Math.max(0, dx) + 'px');
+    };
+    const end = (e: TouchEvent) => {
+      if (!on) return;
+      on = false;
+      const dx = e.changedTouches[0].clientX - x0;
+      app()?.style.removeProperty('--swipe');
+      if (dx > 80) history.back();
+    };
+    addEventListener('touchstart', start, { passive: true });
+    addEventListener('touchmove', move, { passive: true });
+    addEventListener('touchend', end);
+    addEventListener('touchcancel', end);
     return () => {
-      removeEventListener('pointerdown', touch); removeEventListener('keydown', key);
-      removeEventListener('focus', idle); document.removeEventListener('visibilitychange', idle);
+      removeEventListener('touchstart', start); removeEventListener('touchmove', move);
+      removeEventListener('touchend', end); removeEventListener('touchcancel', end);
+    };
+  }, []);
+  useEffect(() => {
+    const onAct = () => touch();
+    const onWake = () => { if (document.visibilityState === 'visible') checkIdle(); };
+    addEventListener('pointerdown', onAct);
+    addEventListener('keydown', onAct);
+    addEventListener('focus', checkIdle);
+    document.addEventListener('visibilitychange', onWake);
+    return () => {
+      removeEventListener('pointerdown', onAct); removeEventListener('keydown', onAct);
+      removeEventListener('focus', checkIdle); document.removeEventListener('visibilitychange', onWake);
     };
   }, []);
 
-  // Maps memoized one by one so a sites-only change keeps the search index's inputs identical.
-  const peopleM = useMemo(() => byId(people), [people]);
-  const tagsM = useMemo(() => byId(tags), [tags]);
-  const collectionsM = useMemo(() => byId(collections), [collections]);
-  const sitesM = useMemo(() => byId(sites), [sites]);
-  const ctx: Ctx = useMemo(() => ({ people: peopleM, tags: tagsM, sites: sitesM, collections: collectionsM }), [peopleM, tagsM, sitesM, collectionsM]);
-  // `m` in deps: visible() reads the mode, so lists and search re-run when it changes.
-  const vis = useMemo(() => items.filter(mode.visible), [items, m]);
-  const runSearch = useMemo(() => lazySearch(), []); // index is built on the first non-empty query, never at launch
-  const results = useMemo(() => runSearch(items, ctx, q, mode.visible), [runSearch, items, ctx, q, m]);
+  const go = (r: Route) => { location.hash = toHash(r); };
+  const openList = (w: ListWhich) => go({ view: 'list', which: w });
+  const openItem = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
+  const onLock = () => (mode.unlocked ? lock() : setPin('enter'));
+  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
-  // Locking (or a sync deleting the row) closes a detail that is no longer visible.
-  // A person/site page that is no longer visible (locked to SFW, row deleted) falls back to the list and is cleared.
-  const pPage = personPageOk(vis, personId, ctx.people) ? personId : null;
-  const sPage = sitePageOk(vis, siteId, ctx.sites) ? siteId : null;
-  useEffect(() => { if (personId && !pPage) setPersonId(null); if (siteId && !sPage) setSiteId(null); }, [personId, pPage, siteId, sPage]);
-  const sel = selId ? vis.find((i) => i.id === selId) : undefined;
-  useEffect(() => { if (selId && !sel) setSelId(null); }, [selId, sel]);
+  const view = useMemo(() => {
+    if (!store) return null;
+    const filters = store.filters.filter((f) => mode.unlocked || !f.private);
+    return { filters, counts: counts(store, visible), recent: recent(store, visible, 8) };
+  }, [store, mode]);
+  if (!store || !view) return <RegisterSW />;
 
-  // Leaving a space (or opening a person/site page) also leaves the vault and any sub-page.
-  const go = (t: Tab, person: string | null = null, site: string | null = null, channel: string | null = null, thread: string | null = null) => {
-    setTab(t); setQ(''); setPersonId(person); setSiteId(site); setChannel(channel ?? null); setThread(thread ?? null); mode.closeVault();
-    if (innerWidth < 900) setSelId(null);
-  };
-  const openPerson = (id: string) => go('nguoi', id);
-  const openSite = (id: string) => go('nguon', null, id);
-  const openChannel = (id: string) => go('nguon', null, null, id);
-  const openThread = (id: string) => go('nguon', null, null, null, id);
-  const list = { ctx, selId, onSelect: setSelId };
+  const which = listOfRoute(route);
+  const selectedId = route.view === 'item' || route.view === 'person' ? route.id : undefined;
+  const openPerson = (id: string) => go({ view: 'person', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
+  const dataView = route.view === 'home' ? 'home' : route.view === 'list' ? 'list' : 'detail';
+  const targets = picked.size ? [...picked] : selectedId && route.view === 'item' ? [selectedId] : [];
+  const nextKind = { watch: 'site', site: 'note', note: 'watch' } as const;
+  // ponytail: the saved-filter name still uses the native prompt; TagInput-style field if it feels wrong
+  const commands = commandList({
+    open: go, addOpen: () => setAddOpen(true), lock,
+    checkLinks: (ids) => postLinkChecks(ids, () => {}),
+    pin: () => setPin(mode.unlocked ? 'change' : 'enter'),
+    exportData: async () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([exportJson(store)], { type: 'application/json' }));
+      a.download = `art-pulse-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click(); URL.revokeObjectURL(a.href);
+    },
+    logout: () => { const f = document.createElement('form'); f.method = 'post'; f.action = '/api/logout'; document.body.append(f); f.submit(); },
+    saveFilter: () => {
+      const name = prompt('')?.trim();
+      if (!name) return;
+      const q: FilterQuery = typeof which !== 'string' ? store.filters.find((f) => f.name === which.filter)?.query ?? {}
+        : which === 'later' || which === 'watching' || which === 'done' ? { kind: 'watch', status: which }
+        : which === 'site' || which === 'note' ? { kind: which } : {};
+      void saveFilter(name, q, mode.unlocked);
+    },
+    tag: (ids) => setTagFor(ids),
+    kind: (ids) => { const it = store.items.find((i) => i.id === ids[0]); if (it) void setKind(ids, nextKind[it.kind]); },
+    togglePrivate: (ids) => setPrivate(ids, !ids.every((id) => store.items.find((i) => i.id === id)?.private)),
+  });
+  const middle = which === 'done' ? <Diary store={store} selectedId={selectedId} onOpen={openItem} />
+    : which === 'site' ? <Sites store={store} selectedId={selectedId} onOpen={openItem} />
+    : which === 'person' ? <People store={store} selectedId={selectedId} onOpen={openPerson} />
+    : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
+    : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={openItem}
+        selected={picked} onToggle={toggle} />;
 
   return (
-    <>
+    <div className={'app' + (which === 'review' ? ' wide' : '')} data-view={dataView}>
       <RegisterSW />
-      <header>
-        <Header q={q} setQ={setQ} qRef={qRef} adult={m.mode === 'adult'} onAdd={() => setAdding(true)} />
-        <TabBar tab={tab} onTab={(t) => go(t)} />
-      </header>
-      <div className="wrap">
-        <main>
-          {results ? (
-            <div className="fade">
-              {results.people.length > 0 && (
-                <>
-                  <h3 className="sec"><span>Diễn viên</span></h3>
-                  <div className="chips">{results.people.slice(0, 8).map((p) => <button key={p.id} type="button" className="chip" onClick={() => openPerson(p.id)}>{p.name}</button>)}</div>
-                </>
-              )}
-              {results.watch.length > 0 && <><h3 className="sec"><span>Xem</span></h3><ItemList items={results.watch.slice(0, 30)} {...list} /></>}
-              {results.source.length > 0 && <><h3 className="sec"><span>Nguồn</span></h3><ItemList items={results.source.slice(0, 15)} {...list} /></>}
-              {!results.people.length && !results.watch.length && !results.source.length && (
-                <div className="empty">Không thấy “{q}”</div>
-              )}
-            </div>
-          ) : tab === 'xem' ? (
-            <Xem key={m.mode} /* filters reset on mode change: no 18+ tag chip survives into SFW */ items={vis} tags={tags} {...list} />
-          ) : tab === 'nguoi' ? (
-            <Nguoi items={vis} personId={pPage} onPerson={openPerson} adult={m.mode === 'adult'} {...list} />
-          ) : tab === 'nguon' ? (
-            <Nguon items={vis} siteId={sPage} onSite={openSite} adult={m.mode === 'adult'} vaultOpen={m.vaultOpen} {...list} channel={channel} onChannel={openChannel} thread={thread} onThread={openThread} />
-          ) : tab === 'caidat' ? (
-            <Settings />
-          ) : (
-            <Inbox items={items} vis={vis} people={people} tags={tags} ctx={ctx} />
-          )}
-        </main>
-        {sel && (
-          <aside className="detail">
-            <Detail key={sel.id} item={sel} ctx={ctx} onClose={() => setSelId(null)} onPerson={openPerson} onSite={openSite} onDelete={del} />
-          </aside>
-        )}
-      </div>
-      <button type="button" className="addb fab" aria-label="Thêm" onClick={() => setAdding(true)}>+</button>
-      <div className={deleted || undoErr ? 'undo on' : 'undo'} role="status" aria-hidden={!deleted && !undoErr}>
-        {undoErr ? <span className="err">{undoErr}</span> : <>Đã xoá 1 mục · <button type="button" className="btn" tabIndex={deleted ? 0 : -1} onClick={undoDel}>Hoàn tác</button></>}
-      </div>
-      {adding && <QuickAdd items={items} sites={ctx.sites} collections={ctx.collections} adult={m.mode === 'adult'} onClose={() => setAdding(false)} onOpen={setSelId} />}
-    </>
+      <Sidebar counts={view.counts} filters={view.filters} active={which} unlocked={mode.unlocked}
+        onOpen={openList} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />
+      <Home counts={view.counts} filters={view.filters} recent={view.recent} unlocked={mode.unlocked}
+        onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />
+      <section className="list" key={'l' + toHash({ view: 'list', which })}>
+        <header className="bar">
+          <h2 className="label">{listName(which)}</h2>
+        </header>
+        {middle}
+      </section>
+      <section className="detail" key={'d' + (selectedId ?? '')}>
+        <header className="bar" />
+        {route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onDeleted={() => history.back()} />}
+        {route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
+      </section>
+      {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
+      <Add open={addOpen} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked} filmHosts={filmHosts(store)}
+        onSaved={(id, existed) => { if (existed) openItem(id); }} />
+      <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} store={store} selection={targets}
+        openItem={openItem} openPerson={openPerson} commands={commands} />
+      {picked.size > 0 && <SelectionBar ids={[...picked]} store={store} onClear={() => setPicked(new Set())} />}
+      {tagFor && (
+        <div className="scrim" onClick={() => setTagFor(null)}>
+          <div className="tagsheet" onClick={(e) => e.stopPropagation()}>
+            <TagInput store={store} onPick={(n) => { void addTag(tagFor, n); setTagFor(null); }} onClose={() => setTagFor(null)} />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
