@@ -174,7 +174,6 @@ describe('build', () => {
       now
     );
     const sumItems = Object.values(r.report.items).reduce((a, b) => a + b, 0);
-    const personOnly = r.report.people - r.items.filter((i) => i.people.length > 0).length; // rough
     // More precise: raw lines = 4, notion = 1
     // Items: 3 watch (2 raw + 1 notion merged?), let's just check the equation
     // Actually exact values:
@@ -182,8 +181,9 @@ describe('build', () => {
     // notion: 1 watch item (new title, not merged)
     // Expected: sumItems = 3, merged = 0, skippedSecret = 1, personOnly = 1 (Jane Roe), personLinks = 0
     // 4 + 1 = 3 + 0 + 1 + 1 + 0 → 5 = 5 ✓
+    expect(r.report.personOnly).toBe(1);
     expect(r.report.sourceLines + r.report.notionRows).toBe(
-      sumItems + r.report.merged + r.report.skippedSecret.length + 1 + r.report.personLinks
+      sumItems + r.report.merged + r.report.skippedSecret.length + r.report.personOnly + r.report.personLinks
     );
   });
 

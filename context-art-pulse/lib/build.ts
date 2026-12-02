@@ -32,6 +32,8 @@ export type BuildReport = {
   watchByStatus: Record<WatchStatus, number>;
   people: number;
   personLinks: number;
+  /** bare person-name lines: they become people, not items */
+  personOnly: number;
   tags: number;
   merged: number;
   skippedSecret: { raw: string; group: string }[];
@@ -271,6 +273,7 @@ export function build(raw: RawLine[], notion: NotionRow[], now: Date): BuildResu
     watchByStatus,
     people: people.length,
     personLinks,
+    personOnly,
     tags: tags.length,
     merged,
     skippedSecret,

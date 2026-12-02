@@ -56,9 +56,9 @@ The real connection test is Plan Task 1 (`npx tsx scripts/migrate.ts` creates th
 
 Later (Plan Task 18): give **Preview** the `dev` branch string when Git is connected (otherwise preview deploys have no database); the remaining env vars (`APP_PASSWORD_HASH`, `SESSION_SECRET`, `CRON_SECRET`, Discord), the function region `sin1`, the Git connection, import, and backfill.
 
-## 2. Go-live (Plan Task 18)
+## 2. Go-live (v2, plan 2026-12-01 Task 15)
 
-Run everything from `~/lnt/collect-spb/.worktrees/art-pulse-plan/context-art-pulse` in zsh, after `source ~/.nvm/nvm.sh && npm ci`. Do it on **`dev` first** (sections 2.1–2.4); production (2.5–2.7) only once dev looks right. Secrets go into your clipboard or a prompt, never onto the screen, a file or chat.
+Run everything from the `context-art-pulse/` folder of the branch that holds v2 in zsh, after `source ~/.nvm/nvm.sh && npm ci`. Do it on **`dev` first** (sections 2.1–2.4); production (2.5–2.7) only once dev looks right. Secrets go into your clipboard or a prompt, never onto the screen, a file or chat.
 
 ### 2.1 App secrets in Vercel
 - **Explain:** the app needs a login password hash and two random secrets: `SESSION_SECRET` signs the cookie, and `CRON_SECRET` lets Vercel's daily cron call `/api/cron` (Vercel sends it automatically once it is set).
@@ -78,40 +78,52 @@ vercel env add CRON_SECRET --environment production
 The password must be at least 8 characters. Use a different `SESSION_SECRET` for dev and prod if you like: run the `openssl` line again between the two adds.
 - **Verify:** `vercel env ls` lists `APP_PASSWORD_HASH`, `SESSION_SECRET`, `CRON_SECRET` (and `DATABASE_URL`). Then `vercel env pull .env.local` and `grep -c '^SESSION_SECRET=' .env.local` prints `1`.
 
-### 2.2 Create the tables on `dev`
+### 2.2 Schema v2 on `dev`
+- **Explain:** `db/010_v2.sql` drops every v1 table (and `011_tag_group.sql` adds the tag group column) (items, people, tags, sites, collections, the Discord tables) and creates the five v2 tables. On `dev` this was run during acceptance (2026-12-01); this step is here so it can be repeated.
 ```zsh
-npx tsx --env-file=.env.local scripts/migrate.ts          # dry-run: lists 001_init.sql, 002_site_posts_channel.sql
+npx tsx --env-file=.env.local scripts/migrate.ts            # dry-run: lists 010_v2.sql and 011_tag_group.sql, or "nothing" when already applied
 npx tsx --env-file=.env.local scripts/migrate.ts --apply
 ```
-- **Verify:** running the dry-run again prints `would apply: nothing`. In Neon (branch `dev`) → **Tables**: `items`, `people`, `tags`, `sites`, `collections`, `discord_posts`, `person_threads`, `site_posts`, `discord_queue`, `_migrations`.
+- **Verify:** the dry-run now prints `would apply: nothing`. Neon (branch `dev`) → Tables: `items`, `watch_logs`, `people`, `tags`, `saved_filters`, `_migrations` only.
 
 ### 2.3 Import into `dev` (AC 1)
+- **Explain:** needs `raw/` (notepad + Discord dumps, in git) and `raw/notion/` (the Notion export, **not** in git: copy it from `~/Downloads/Sách/…ExportBlock…` if this machine lacks it). `--check` probes every link once from this Mac (about 10 minutes for ~620 links).
 ```zsh
-npx tsx scripts/import.ts                                         # dry-run, writes raw/import-report.json
-npx tsx --env-file=.env.local scripts/import.ts --apply
-npx tsx --env-file=.env.local scripts/import.ts --apply           # second run: must add nothing
-npx tsx --env-file=.env.local scripts/import.ts --apply --titles  # server title fetch for links without a description
+ls raw/notion/'Watch List'/*_all.csv                                # 3 files
+npx tsx scripts/import.ts                                           # dry-run, writes raw/import-report.json (gitignored)
+npx tsx --env-file=.env.local scripts/import.ts --apply --check
+npx tsx --env-file=.env.local scripts/import.ts --apply             # second run: must add nothing
 ```
-- **Verify:** the dry-run prints about 819 items and 445 inbox. In the Neon SQL editor (branch `dev`): `select count(*) from items;` gives the same number after both `--apply` runs. After `--titles`: `select title_fetch, count(*) from items where title_fetch is not null group by 1;` shows `ok` / `failed` / `blocked` counts (AC 9).
+- **Verify:** the dry-run prints `"items": 854`. In `raw/import-report.json`, `sourceLines + notionRows` equals `items (all kinds) + merged + skippedSecret + personOnly + personLinks` (952 = 952 on the 2026-12-01 data). In the Neon SQL editor (branch `dev`): `select count(*) from items;` is the same after both `--apply` runs, and `select link_state, count(*) from items group by 1;` shows alive / dead / unknown counts.
 
-### 2.4 Try the app locally against `dev`
+### 2.4 Try v2 locally against `dev`
 ```zsh
-npm run dev
+npm run build && npm start
 ```
 Open `http://localhost:3000` yourself.
-- **Verify:** you land on `/login`, the password from 2.1 works, the app opens in **SFW** with the Xem home, and Hộp thư shows reason groups with counts. Set a PIN with the SFW pill and check 18+ content appears (AC 2, 3, 8). Stop with `Ctrl+C`.
+- **Verify (AC 2–6, 9–12):** log in; the app opens locked (no private item, count, person or search hit); 🔒 → set a PIN (enter twice) → counts jump (Sẽ xem ~121 → ~690); ⌘K "bo gia" finds "Bố già"; Thêm saves one of each kind with Enter; Đã xem shows the month diary with half stars; Dọn shows a count and keys 1–4 work. Stop with `Ctrl+C`.
 
-### 2.5 Production database
-- **Explain:** the production connection string is a Secret, so it can't be pulled. Type it into a hidden prompt so it never lands in a file or your history.
+### 2.5 Production database (irreversible)
+- **Explain:** this **drops all v1 production data** (author's call, 2026-12-01: nothing is carried over; `raw/` and the Notion export are the backup). Run it only after 2.4 looks right. The production string is a Secret: type it into a hidden prompt.
 ```zsh
 read -rs 'DB?Production DATABASE_URL: ' && export DATABASE_URL=$DB && unset DB
-npx tsx scripts/migrate.ts && npx tsx scripts/migrate.ts --apply
-npx tsx scripts/import.ts --apply && npx tsx scripts/import.ts --apply --titles
+npx tsx scripts/migrate.ts                          # dry-run: must list 010_v2.sql and 011_tag_group.sql
+npx tsx scripts/migrate.ts --apply                  # DROPS v1 tables on production
+npx tsx scripts/import.ts --apply --check
 unset DATABASE_URL
 ```
-- **Verify:** in Neon (branch `production`), `select count(*) from items;` matches the dev count from 2.3.
+- **Verify:** Neon (branch `production`): `select count(*) from items;` equals the `dev` count from 2.3.
 
-### 2.6 Deploy: every merge into `master` builds on Vercel
+### 2.6 Remove the Discord settings from Vercel
+- **Explain:** v2 has no Discord code; the old bot variables are dead weight.
+```zsh
+vercel env ls | grep -i discord          # see what exists
+vercel env rm DISCORD_BOT_TOKEN production
+vercel env rm DISCORD_CHANNELS production
+```
+- **Verify:** `vercel env ls | grep -ci discord` prints `0`.
+
+### 2.7 Deploy: every merge into `master` builds on Vercel
 - **Explain:** Vercel's Git integration builds on every push. `master` is the one trunk for this repo: a push to `master` deploys production, a push to any other branch gives a preview URL. `vercel.json` sets the build command to `npm test && npm run build`, so a failing test stops the deploy. The Worker and `distool` live in the same repo; with Root Directory `context-art-pulse` and the Ignored Build Step on, their commits never start a Vercel build (the Worker still deploys with `wrangler`).
 - **Do (dashboard, once)**, Vercel → project `art-pulse` → Settings:
   1. **Build and Deployment → Framework Preset = Next.js**; **Root Directory = `context-art-pulse`**. Leave Build Command empty (vercel.json sets it).
@@ -121,7 +133,7 @@ unset DATABASE_URL
   5. **Environments → Production → Branch Tracking = `master`**.
   6. **Environment Variables → Preview**: add `DATABASE_URL` (pooled string of Neon branch `dev`), `APP_PASSWORD_HASH`, `SESSION_SECRET`, so preview URLs work. Preview never gets the production database.
 - **Verify (dashboard):** Settings → Git shows the repo connected and Production Branch `master`.
-- **First deploy:** the orchestrator fast-forwards `master` to the art-pulse branch and pushes, once you say so. Then Vercel → **Deployments** shows a Production build from `master`; its log contains `216 passed` and `sw-manifest:`.
+- **First deploy:** the orchestrator fast-forwards `master` to the art-pulse branch and pushes, once you say so. Then Vercel → **Deployments** shows a Production build from `master`; its log shows the test run passing and a `sw-manifest:` line.
 - **Verify** (replace `<host>` with the production domain):
 ```zsh
 curl -sI https://<host>/ | head -3                # 307 redirect to /login
@@ -131,49 +143,16 @@ curl -s https://<host>/robots.txt                 # Disallow: /
 Then log in on the phone and on the Mac. Vercel → **Settings → Cron Jobs** lists `/api/cron` daily at 03:00 UTC.
 - **From then on:** work on a branch, merge into `master`, push: production deploys by itself. A red build keeps the previous deployment live. `vercel deploy --prod` stays as a manual fallback; run it from the repo root, since Root Directory is now set in the project.
 
-### 2.7 Install on iPhone (AC 2, 3, 4, 7, 12)
-- **Do:** Safari → open `https://<host>` → log in → Share → **Add to Home Screen**. Open it from the Home Screen icon.
+### 2.8 Install on iPhone (AC 2, 3, 10, 12)
+- **Do:** on each device that had v1 installed, open the app once: it wipes the v1 data it kept on the device (the PIN stays) and pulls v2. New device: Safari → `https://<host>` → log in → Share → **Add to Home Screen**.
 - **Verify:**
-  - It opens in SFW, nothing NSFW on any tab (AC 2). PIN or Face ID unlocks 18+; 5 minutes idle locks it again (AC 3).
-  - Airplane mode: add 3 items, change a status, archive 1 → the sync dot shows 5 pending; back online it drops to 0 within about 10 s, and the Mac sees the changes after its next sync (AC 4).
-  - Search `malcova`, `vu to`, `fc2 3692007` find their items instantly (AC 7).
-  - The bottom tab bar stays fixed and nothing scrolls sideways (AC 12).
-  - Close the app, turn on airplane mode, open it again: it still opens with your data.
+  - Opens locked: no private item anywhere, the 🔒 icon is the only hint (AC 2, 3).
+  - Airplane mode: mark 2 items Đã xem, add 1 → instant; back online they reach the Mac after its next sync (AC 10).
+  - Home tiles at phone width, nothing scrolls sideways, buttons are easy to hit (AC 12).
+  - Close the app, airplane mode on, open again: it still opens with your data and the Sakuga buttons still animate (offline cache).
 
-## 3. Discord bot (after section 2 works)
-
-### 3.1 Create the bot
-- **Do:** discord.com/developers/applications → **New Application** `art-pulse` → **Bot** → **Reset Token** → copy it straight into Vercel (it is shown once):
-```zsh
-vercel env add DISCORD_BOT_TOKEN --environment production   # Secret
-```
-- **Invite:** in the app's **General Information**, copy the **Application ID**, then open this URL in your browser with `<APP_ID>` replaced and pick the server:
-  `https://discord.com/oauth2/authorize?client_id=<APP_ID>&scope=bot&permissions=326417517568`
-  (= View Channel, Send Messages, Create Public Threads, Send Messages in Threads, Manage Threads.)
-- **Verify:** the bot shows in the server's member list (offline is normal: it only uses REST).
-
-### 3.2 Channel ids
-- **Do:** Discord → User Settings → Advanced → **Developer Mode** on. Right-click each forum → **Copy Channel ID**, and build one line of JSON:
-  `{"⭐phim-việt-đỉnk-kout":"…","🍿blockbuster-boulevard":"…","pỏn-corn":"…","🔍sites":"…","🔞sites-nsfw":"…"}`
-```zsh
-vercel env add DISCORD_CHANNELS --environment production   # Config; paste the JSON
-vercel deploy --prod
-```
-- **Verify:** `vercel env ls` lists both Discord vars. Channel ids are not secret, but keep the token only in Vercel.
-
-### 3.3 Backfill the two site forums (AC 10)
-```zsh
-read -rs 'DB?Production DATABASE_URL: ' && export DATABASE_URL=$DB && unset DB
-read -rs 'TK?Discord bot token: ' && export DISCORD_BOT_TOKEN=$TK && unset TK
-export DISCORD_CHANNELS='<the JSON from 3.2>'
-npx tsx scripts/discord-backfill.ts            # dry-run: lists the planned site posts, no secret items
-npx tsx scripts/discord-backfill.ts --apply    # ~1 request/second; safe to stop and re-run
-npx tsx scripts/discord-backfill.ts --apply    # second run: creates nothing new
-unset DATABASE_URL DISCORD_BOT_TOKEN DISCORD_CHANNELS
-```
-- **Verify:** `🔍sites` and `🔞sites-nsfw` have one post per site, with the links as messages. The planned count may differ from ~150 (only items the queue would route to a site post are included). Then in the app: create an SFW film with "post to Discord" on → a post appears in the right film forum with its status tag; change its status → the same post updates (AC 11).
-
-## 4. Clean-up on Discord (only after everything above checks out)
-- Archive `sites-catalog` and `shadow-archive`.
-- Delete the Safe-text messages (notepad links and password-like lines) by hand.
-- Optional: turn the Neon `dev` branch off or reset it from `production` when you no longer need it.
+## 3. Retire the old sources (only after section 2 checks out)
+- Archive the Discord channels of the Cinematic Realm category (or the whole category) by hand.
+- Delete the Safe-text messages (notepad links and password-like lines) by hand; they were not imported (`skippedSecret` in the import report lists them).
+- Stop writing to the online notepads and the Notion Watch List; optionally archive the Notion page.
+- Optional: reset the Neon `dev` branch from `production` when you no longer need the test data.
