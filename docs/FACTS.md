@@ -3,22 +3,25 @@
 - [deploy] Worker runs on the tribox Cloudflare account, not the personal one; `npx wrangler whoami` before deploy.
 - [trap] DISCORD_TOKEN is a user (self-bot) token: ToS ban risk.
 - [decision] context-art-pulse/ is independent of the collect Worker; shares the repo only.
-- [decision] art-pulse app = source of truth; offline-first PWA (Next.js + Dexie/IndexedDB) on Vercel + Neon, own /api/sync, last-write-wins; one-way Discord sync via real bot (not self-bot).
-- [decision] Main screen = search box + filters (performer, tag, collection, status, SFW/NSFW, kind). Look: Letterboxd dark; minimal motion; 2-column on desktop.
+- [decision] art-pulse v2 (2026-12-01) = only home for films/sites/people/notes; Notion, notepads and Discord imported once, no write-back. Offline-first PWA (Next.js + Dexie) on Vercel + Neon, own /api/sync, last-write-wins.
+- [decision] art-pulse v2 look: Letterboxd dark + orange, half-star ratings, diary; 3-column desktop; Sakuga VFX buttons/tabs/input vendored and recoloured; private = 🔒 icon only, never a '18+' label.
 - [ruling] Discord 2026-11-25: created forums 🔍sites + 🔞sites-nsfw, added tags to phim-việt-đỉnk-kout + blockbuster-boulevard. sites-catalog + shadow-archive to archive only after app import.
 - [trap] shadow-archive/Safe-text holds notepad links + password-like lines: import as secret, never post to Discord, delete from Discord after import.
 - [cmd] DevTools scripts: distool/{dump-tabs,dump-discord,setup-cinematic}.js (setup DRY_RUN default true). Prototype ref: docs/superpowers/specs/art-pulse-prototype/ (extract.py builds raw/data.js).
 - [trap] Discord user API: /guilds/:id/threads/active is bot-only (403); find RestAPI by probing /users/@me, intl Proxy module fakes get/post/del.
 - [ruling] collect-spb GitHub repo is PUBLIC; author chose to commit context-art-pulse/raw/ anyway (2026-11-25). Still never commit tokens/.env.
-- [infra] art-pulse DB: Neon (own account, Singapore), 2 branches. Vercel Development/.env.local → `dev`; Production (Secret) → `production`, touched only from Plan Task 18. Preview: set to `dev` when Git is connected.
+- [infra] art-pulse DB: Neon (own account, Singapore), 2 branches. Vercel Development/.env.local and Preview → `dev`; Production (Secret) → `production`. 2026-12-02 production was filled as an exact copy of `dev` with scripts/copy-db.ts (RUNBOOK §2.5).
 - [id] art-pulse production URL is https://sm-art-pulse.vercel.app. art-pulse.vercel.app is an unrelated CRA app, not ours.
 - [trap] Vercel Ignored Build Step for art-pulse: Root Directory context-art-pulse, command `git diff HEAD^ HEAD --quiet -- .`; exit 0 skips the build.
 - [decision] master is the single trunk for collect-spb (chosen 2026-11-29). Each project deploys from it by path: Vercel for context-art-pulse, GitHub Actions for quote-vault.
 - [deploy] quote-vault CI (.github/workflows/quote-vault.yml): test, then d1 migrations apply, then wrangler deploy; runs on master pushes touching quote-vault/**. Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (gh secret set). Worker secrets stay on Cloudflare.
 - [decision] GitHub Actions pinned to Node 24 releases: checkout v7.0.1, setup-node v7.1.0, wrangler-action v4.1.3 (GitHub retires Node 20 actions).
-- [trap] Git refuses `checkout master` anywhere while the quote-vault worktree holds it. Detach that worktree first, or merge from inside it with --ff-only.
+- [decision] Git layout (2026-12-02): main checkout always on `master`; every task in its own worktree + branch, merged into master. Never check out master in a worktree (git then refuses it in the main checkout).
 - [trap] Pushing a branch to master with a stale local master leaves unpushed commits on the old local master: check `git log origin/master..master` before any push.
 - [trap] `node --input-type=module -e "import '@neondatabase/serverless'"` only works from context-art-pulse (node_modules); from the repo root it fails with ERR_MODULE_NOT_FOUND.
 - [cmd] Set a secret without it reaching shell history: `read -rs 'T?name: ' && printf '%s' "$T" | gh secret set NAME -R owner/repo && unset T`.
 - [cmd] Watch a workflow run: `gh run watch <id> -R owner/repo --exit-status`; list: `gh run list -R owner/repo --workflow <file> --limit 3`.
 - [decision] Homepage cards live in thinkory deploy/homepage/services.yaml; CI copies them to the box only on a push to main touching deploy/homepage/.
+- [deploy] art-pulse functions run in sin1 (set 2026-12-02). `vercel project inspect` still prints `Region iad1`; trust `vercel inspect <deployment>` (λ lines show [sin1]).
+- [trap] No `.vercel` link in the repo: `vercel env ls/rm` fails "codebase isn't linked" until `vercel link --project art-pulse` from the repo root. `vercel ls art-pulse` and `vercel inspect <url>` work without it.
+- [decision] DISCORD_BOT_TOKEN and DISCORD_CHANNELS stay in Vercel on purpose (author, 2026-12-02) for later use; v2 code reads neither.

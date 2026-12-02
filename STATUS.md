@@ -1,22 +1,19 @@
-# STATUS (updated 2026-11-29)
+# STATUS (updated 2026-12-02)
 Side: personal
-Stage: 6 ship+docs (art-pulse on Vercel, quote-vault CI deploys; go-live checks pending)
+Stage: 6 ship+docs (art-pulse v2 live on production; device checks pending)
 
 ## Now
-- `master` is the one trunk of collect-spb: art-pulse (`context-art-pulse/`) and quote-vault (`quote-vault/`) are both on it.
-- art-pulse: S1–S3 quiet UI, Xoá/Đổi tên, delete-with-undo merged. 216 tests, tsc, next build green.
-- art-pulse prod: https://sm-art-pulse.vercel.app (redirects to /login). Vercel builds only on changes under `context-art-pulse/` (Ignored Build Step).
-- Neon `production` items count is 822 (import --titles done: 193 ok / 37 failed / 12 blocked). Not yet proven to be the production branch.
-- quote-vault: CI (`.github/workflows/quote-vault.yml`) tests then migrates D1 and deploys the Worker on master pushes touching `quote-vault/`. Last run green on Node 24 actions.
-- thinkory homepage: "Lnt apps" group with art-pulse and Quote Vault cards (pushed to thinkory main, Homepage workflow green).
+- art-pulse v2 is live at https://sm-art-pulse.vercel.app (master `113af8c`, Vercel build Ready, functions in sin1). 324 tests, tsc, next build green.
+- v2 = one home for films/sites/people/notes (Notion Watch List + notepads + Discord imported once, no write-back). Spec `docs/superpowers/specs/2026-12-01-art-pulse-v2-design.md`, runbook `context-art-pulse/RUNBOOK.md` §2.
+- Neon production = exact copy of `dev` (scripts/copy-db.ts, verified: items 854, tags 161, people 23, watch_logs 3). v1 production data dropped by design.
+- Git: main checkout on `master` (= origin). Only other worktree: `.worktrees/quote-vault` on branch `quote-vault`. lnt hub pointer bumped and pushed.
+- quote-vault: unchanged; CI deploys on master pushes touching `quote-vault/`.
 
 ## Next
-1. Open the art-pulse app on the iPhone from the Home Screen (RUNBOOK 2.7): SFW default, PIN/Face ID, 5-minute lock.
-2. Check Vercel production settings: Git connected, Root Directory `context-art-pulse`, Ignored Build Step, region sin1, Preview env vars.
-3. Discord bot (RUNBOOK section 3) after the app checks out.
+1. RUNBOOK §2.8: open the app on iPhone and Mac (wipes v1 device data, keeps PIN); check lock, offline add/mark, no sideways scroll at phone width.
+2. RUNBOOK §3: retire old sources by hand (archive Cinematic Realm channels, delete Safe-text messages, stop writing to notepads/Notion).
+3. Optional: reset Neon `dev` from `production` once the test data is no longer needed.
 
 ## Open
-- Repo `dtduong30/collect-spb` is PUBLIC. quote-vault code is already public on master. Decide: private repo, or split art-pulse out.
-- Local `master` in `.worktrees/quote-vault` is checked out there; main checkout is on `art-pulse` (old). Hub pointer for collect-spb needs a bump after merges.
-- Worktrees to clean: `ap-q1-detail`, `ap-q2-lists`, `ap-q3-add`, `ci-quote-vault` (all merged; removal not yet approved).
-- Vercel production DB: confirm the count above is the production branch (compare host with `dev`).
+- Repo `dtduong30/collect-spb` is PUBLIC. Decide: private repo, or split art-pulse out.
+- Discord env vars (`DISCORD_BOT_TOKEN`, `DISCORD_CHANNELS`) kept in Vercel on purpose for later; nothing reads them.
