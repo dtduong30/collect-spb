@@ -1,5 +1,5 @@
 'use client';
-import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
+import { LockIcon, PlusIcon, ReloadIcon, SearchIcon, UnlockIcon } from './Icons';
 import Scope from './Scope';
 import type { Counts } from '@/lib/views';
 import type { SavedFilter } from '@/lib/types';
@@ -14,10 +14,11 @@ const same = (a: ListWhich, b: ListWhich) => (typeof a === 'string' ? a === b : 
 type Props = {
   counts: Counts; filters: SavedFilter[]; active: ListWhich; unlocked: boolean;
   onOpen: (w: ListWhich) => void; onAdd: () => void; onPalette: () => void; onLock: () => void;
+  reloading: boolean; onReload: () => void;
 };
 
 /** Desktop left column: counts per status and kind, saved filters, 🔒 at the bottom. */
-export default function Sidebar({ counts, filters, active, unlocked, onOpen, onAdd, onPalette, onLock }: Props) {
+export default function Sidebar({ counts, filters, active, unlocked, onOpen, onAdd, onPalette, onLock, reloading, onReload }: Props) {
   const row = (w: ListWhich, name: string, n?: number) => (
     <button key={typeof w === 'string' ? w : 'f:' + w.filter} type="button" className="nav" aria-current={same(w, active) ? 'page' : undefined} onClick={() => onOpen(w)}>
       <span>{name}</span><span className="n">{n ?? ''}</span>
@@ -49,6 +50,7 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       <div className="footer-card">
         <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
         {unlocked && <Scope variant="card" />}
+        <button type="button" className={'icon round reload' + (reloading ? ' busy' : '')} onClick={onReload} disabled={reloading} aria-busy={reloading} aria-label="Tải lại"><ReloadIcon size={18} /></button>
       </div>
     </nav>
   );

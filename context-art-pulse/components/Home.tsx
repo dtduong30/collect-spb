@@ -10,10 +10,11 @@ import { LIST_NAME } from './Sidebar';
 type Props = {
   counts: Counts; filters: SavedFilter[]; recent: Item[]; unlocked: boolean;
   onOpen: (w: ListWhich) => void; onItem: (id: string) => void; onAdd: () => void; onPalette: () => void; onLock: () => void;
+  reloading: boolean; onReload: () => void;
 };
 
 /** iPhone home: tiles with counts, then recently added rows. */
-export default function Home({ counts, filters, recent, unlocked, onOpen, onItem, onAdd, onPalette, onLock }: Props) {
+export default function Home({ counts, filters, recent, unlocked, onOpen, onItem, onAdd, onPalette, onLock, reloading, onReload }: Props) {
   const tile = (w: ListWhich, name: string, n: number, big = false) => (
     <button key={typeof w === 'string' ? w : 'f:' + w.filter} type="button" className={'tile' + (big ? ' big' : '')} onClick={() => onOpen(w)}>
       <span className="num">{n}</span><span className="lbl">{name}</span>
@@ -45,6 +46,7 @@ export default function Home({ counts, filters, recent, unlocked, onOpen, onItem
       <div className="home-more">
         <button type="button" className="chip" onClick={() => onOpen('stats')}>{LIST_NAME.stats}</button>
         <button type="button" className="chip" onClick={() => onOpen('trash')}>{LIST_NAME.trash}</button>
+        <button type="button" className="chip" onClick={onReload} disabled={reloading} aria-busy={reloading}>Tải lại</button>
       </div>
       <div className="rows">
         {recent.map((it) => (

@@ -109,6 +109,11 @@ h1, h2 { margin: 0; }
 .side .footer-card { margin-block-start: 12px; display: flex; align-items: center; gap: 6px; padding: 6px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 14px; }
 .footer-card .lock { flex: none; width: 36px; min-width: 36px; height: 36px; }
+.footer-card .reload { flex: none; width: 36px; min-width: 36px; height: 36px; margin-inline-start: auto; }
+/* Tải lại from server: spins while a resetAndPull is running */
+@keyframes spin { to { transform: rotate(360deg); } }
+.footer-card .reload.busy svg { animation: spin 800ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .footer-card .reload.busy svg { animation: none; } }
 /* locked: just the lock button, no card */
 .side .footer-card:not(:has(.seg)) { background: transparent; border-color: transparent; padding-inline: 0; }
 /* Tất cả · Thường · 🔒: segmented track, the orange thumb slides under the picked step */

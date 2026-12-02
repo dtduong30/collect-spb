@@ -66,6 +66,7 @@ export function commandList(ctx: {
   open: (r: Route) => void;
   addOpen: () => void;
   lock: () => void;
+  reload: () => void;
   checkLinks: (ids: string[]) => Promise<void>;
   pin: () => void;
   exportData: () => Promise<void>;
@@ -92,6 +93,7 @@ export function commandList(ctx: {
     { id: 'review', label: 'Dọn', terms: ['don', 'review'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'review' }) },
     { id: 'stats', label: 'Thống kê', terms: ['thong ke', 'stats'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'stats' }) },
     { id: 'trash', label: 'Đã xoá', terms: ['da xoa', 'thung rac', 'trash'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'trash' }) },
+    { id: 'reload', label: 'Tải lại từ server', terms: ['tai lai', 'reload', 'server'], needs: 'none', run: () => ctx.reload() },
     { id: 'lock', label: 'Khoá', terms: ['khoa', 'lock'], needs: 'none', run: () => ctx.lock() },
     { id: 'pin', label: 'Đổi PIN', terms: ['doi pin', 'pin'], needs: 'none', run: () => ctx.pin() },
     { id: 'export', label: 'Xuất', terms: ['xuat', 'export'], needs: 'none', run: () => ctx.exportData() },

@@ -1,10 +1,44 @@
 // Client side of the sync protocol (spec §6.4): push an outbox snapshot, then pull until the server says no more.
-import { db, type RejectedRow } from './local';
+import { db, type RejectedRow, pendingCount } from './local';
 import type { Change, SyncResult } from './sync-server';
 
 type Fetcher = typeof fetch;
 const URL = '/api/sync';
 export const PUSH_BATCH = 200; // rows per push request; the server spends several round trips per row
+
+/** Wait for any running/queued sync, then clear local data and pull from cursor 0. */
+export function resetAndPull(fetcher: Fetcher = fetch): Promise<{ pulled: number }> {
+  // `reset` is set synchronously before the first await, so any syncNow/scheduleSync call made
+  // meanwhile waits here instead of racing the clear-and-pull below.
+  if (reset) return reset;
+  const p = (reset = go()).finally(() => { if (reset === p) reset = null; });
+  return p;
+  async function go(): Promise<{ pulled: number }> {
+    // Wait for any running sync to finish. A queued follow-up defers to `reset` via syncNow.
+    while (running) await running.catch(() => {});
+    // One Dexie transaction to clear all data tables, outbox, and the cursor/rejected meta keys.
+    // Keep 'pin' and any other meta keys.
+    await db.transaction('rw', [db.items, db.watch_logs, db.people, db.tags, db.saved_filters, db.outbox, db.meta], async () => {
+      await Promise.all([
+        db.items.clear(),
+        db.watch_logs.clear(),
+        db.people.clear(),
+        db.tags.clear(),
+        db.saved_filters.clear(),
+        db.outbox.clear(),
+        db.meta.delete('cursor'),
+        db.meta.delete('rejected'),
+      ]);
+    });
+    // Run the normal pull from cursor 0 with an empty outbox.
+    return run(fetcher);
+  }
+}
+
+/** Number of pending rows in the outbox. */
+export function pendingChanges(): Promise<number> {
+  return pendingCount();
+}
 
 async function run(fetcher: Fetcher) {
   const snapshot = await db.outbox.toArray(); // only these n are cleared afterwards
@@ -60,9 +94,12 @@ async function run(fetcher: Fetcher) {
 type Result = { pushed: number; pulled: number };
 let running: Promise<Result> | null = null;
 let queued: Promise<Result> | null = null;
+let reset: Promise<{ pulled: number }> | null = null;
 
 /** One sync at a time; calls made meanwhile share a single follow-up run. */
 export function syncNow(fetcher: Fetcher = fetch): Promise<Result> {
+  // A reset clears and refills the local store: no sync may start until it is done.
+  if (reset) return reset.then(() => syncNow(fetcher), () => syncNow(fetcher));
   if (!running) return (running = run(fetcher).finally(() => (running = null)));
   return (queued ??= running.catch(() => {}).then(() => { queued = null; return syncNow(fetcher); }));
 }
@@ -91,4 +128,11 @@ export function startSyncTriggers(): () => void {
   window.addEventListener('online', go);
   go();
   return () => { clearInterval(tick); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', go); window.removeEventListener('online', go); };
+}
+
+/** Test-only: clear module state (running/queued/reset promises). */
+export function __testReset(): void {
+  running = null;
+  queued = null;
+  reset = null;
 }

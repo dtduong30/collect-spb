@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { trashList, undelete } from '../lib/trash';
+import { purge, trashList, undelete } from '../lib/trash';
 import type { Item } from '../lib/types';
 import type { Store } from '../lib/views';
 
@@ -107,5 +107,42 @@ describe('undelete', () => {
   it('ignores missing ids', async () => {
     await undelete(['missing']);
     // no error, no rows affected
+  });
+});
+
+describe('purge', () => {
+  it('blanks the item and hides it from trashList', async () => {
+    await db.items.put(item('p1', { title: 'Secret', url: 'http://x', note: 'n', deletedAt: '2026-06-10T00:00:00.000Z', tags: ['a'], people: ['b'], keyword: 'kw', sources: [{ origin: 'o', group: 'g', raw: 'r' }], fetchedTitle: 'ft', linkState: 'alive', review: true }));
+    await purge(['p1']);
+    const row = await db.items.get('p1');
+    expect(row).toBeDefined();
+    expect(row!.deletedAt).toBe('1970-01-01T00:00:00.000Z');
+    expect(row!.title).toBe('');
+    expect(row!.url).toBeNull();
+    expect(row!.urlCanon).toBeNull();
+    expect(row!.keyword).toBeNull();
+    expect(row!.note).toBe('');
+    expect(row!.tags).toEqual([]);
+    expect(row!.people).toEqual([]);
+    expect(row!.sources).toEqual([]);
+    expect(row!.fetchedTitle).toBeNull();
+    expect(row!.linkState).toBeNull();
+    expect(row!.review).toBe(false);
+    expect(trashList(makeStore([row!]), true, NOW).deleted).toEqual([]);
+  });
+
+  it('soft-deletes the item logs with current timestamp', async () => {
+    await db.items.put(item('p2', { deletedAt: '2026-06-10T00:00:00.000Z' }));
+    await db.watch_logs.put({ id: 'l1', itemId: 'p2', watchedOn: '2026-01-01', rating: null, rewatch: false, note: '', updatedAt: '', deletedAt: null, seq: 1 } as any);
+    await purge(['p2']);
+    const log = await db.watch_logs.get('l1');
+    expect(log).toBeDefined();
+    expect(log!.deletedAt).toBeTruthy();
+    expect(new Date(log!.deletedAt!).getTime()).toBeGreaterThan(0);
+  });
+
+  it('ignores missing ids', async () => {
+    await purge(['missing']);
+    // no error
   });
 });
