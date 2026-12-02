@@ -1,4 +1,5 @@
 'use client';
+import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
 import type { Counts } from '@/lib/views';
 import { titleOf } from '@/lib/views';
 import type { Item, SavedFilter } from '@/lib/types';
@@ -22,9 +23,9 @@ export default function Home({ counts, filters, recent, unlocked, onOpen, onItem
       <header className="topbar">
         <b className="brand">art-pulse</b>
         <span className="tools">
-          <button type="button" className={'icon lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? '🔓' : '🔒'}</button>
-          <button type="button" className="icon find" onClick={onPalette} aria-label="⌕">⌕</button>
-          <button type="button" className="icon plus" onClick={onAdd} aria-label="+">+</button>
+          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+          <button type="button" className="icon round" onClick={onPalette} aria-label="⌘K"><SearchIcon /></button>
+          <button type="button" className="icon round plus" onClick={onAdd} aria-label="+"><PlusIcon /></button>
         </span>
       </header>
       {counts.review > 0 && (

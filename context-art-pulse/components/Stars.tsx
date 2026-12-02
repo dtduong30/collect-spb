@@ -2,14 +2,8 @@
 import { createElement, useCallback, useEffect, useId, useRef, useState } from 'react';
 import './Stars.css';
 
-/** 5 stars across `width`, each split in halves: left half of star 3 → 5, right half → 6, x ≤ 0 → 1, x ≥ width → 10. */
-export function starsFromPointer(x: number, width: number): number {
-  if (x <= 0) return 1;
-  if (x >= width) return 10;
-  const starW = width / 5;
-  const idx = Math.min(4, Math.floor(x / starW));
-  return (x - idx * starW) / starW < 0.5 ? idx * 2 + 1 : idx * 2 + 2;
-}
+export { starsFromPointer } from '@/lib/stars';
+import { starsFromPointer } from '@/lib/stars';
 
 const STAR_PATH = 'M12 2.6l2.9 5.9 6.5.95-4.7 4.58 1.11 6.47L12 17.4l-5.81 3.06 1.11-6.47L2.6 9.45l6.5-.95L12 2.6z';
 

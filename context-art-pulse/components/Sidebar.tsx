@@ -1,4 +1,5 @@
 'use client';
+import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
 import type { Counts } from '@/lib/views';
 import type { SavedFilter } from '@/lib/types';
 import type { ListWhich } from '@/lib/route';
@@ -26,8 +27,8 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       <div className="brandrow">
         <b className="brand">art-pulse</b>
         <span className="tools">
-          <button type="button" className="icon" onClick={onPalette} aria-label="⌘K">⌘K</button>
-          <button type="button" className="icon plus" onClick={onAdd} aria-label="+">+</button>
+          <button type="button" className="icon round" onClick={onPalette} aria-label="⌘K" title="⌘K"><SearchIcon size={18} /></button>
+          <button type="button" className="icon round plus" onClick={onAdd} aria-label="+"><PlusIcon /></button>
         </span>
       </div>
       {counts.review > 0 && row('review', LIST_NAME.review, counts.review)}
@@ -41,7 +42,7 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       {filters.length > 0 && <div className="gap" />}
       {filters.map((f) => row({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}
       <div className="grow" />
-      <button type="button" className={'icon lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? '🔓' : '🔒'}</button>
+      <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
     </nav>
   );
 }

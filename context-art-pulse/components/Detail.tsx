@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
 import { titleOf, shownRating, siteAction } from '@/lib/views';
-import { editItem, markWatched, setRating, removeTag } from '@/lib/actions';
+import { addTag, editItem, markWatched, setRating, removeTag } from '@/lib/actions';
 import Stars from './Stars';
 import ItemMenu from './ItemMenu';
+import TagInput from './TagInput';
+import { GROUPS, groupOf } from '@/lib/tagGroup';
 
 const FORMAT_NAME = { film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', folder: 'Thư mục' } as const;
 import './Detail.css';
@@ -18,6 +20,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
   const btnRef = useRef<HTMLElement | null>(null);
   const siteBtnRef = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState(false);
+  const [tagging, setTagging] = useState(false);
   const [titleVal, setTitleVal] = useState('');
 
   useEffect(() => {
@@ -58,16 +61,19 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
     </div>
   );
 
-  const tagRow = item.tags.length > 0 && (
+  const tagGroupOf = (id: string) => { const t = store.tags.get(id); return t ? groupOf(t) : 'other'; };
+  const tagRow = (
     <div className="dt-section">
       <span className="label">Tag</span>
       <div className="dt-pills">
-        {item.tags.map((t) => (
-          <button key={t} type="button" className="pill dt-pill" onClick={() => removeTag([item.id], t)}>
-            <span className="label">{store.tags.get(t)?.name ?? t}</span>
+        {[...item.tags].sort((a, b) => GROUPS.indexOf(tagGroupOf(a)) - GROUPS.indexOf(tagGroupOf(b))).map((t) => (
+          <button key={t} type="button" className="chip dt-tag" title="×" onClick={() => removeTag([item.id], t)}>
+            {store.tags.get(t)?.name ?? t}<span className="dt-x" aria-hidden>×</span>
           </button>
         ))}
+        {!tagging && <button type="button" className="chip dt-add" aria-label="+ Tag" onClick={() => setTagging(true)}>+</button>}
       </div>
+      {tagging && <TagInput store={store} exclude={item.tags} onPick={(n) => void addTag([item.id], n)} onClose={() => setTagging(false)} />}
     </div>
   );
 
@@ -155,18 +161,17 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
     );
   }
 
-  // note: first line is the title, rest is the body
+  // note: Apple Notes style, a bold title line and a body that fills the page
   return (
     <div className="dt dt-note-page">
-      <div className="dt-note-body">
-        <textarea className="dt-full-note" defaultValue={item.title + (item.note ? '\n' + item.note : '')} onBlur={(e) => {
-          const text = e.target.value;
-          const nl = text.indexOf('\n');
-          const first = nl < 0 ? text : text.slice(0, nl);
-          const rest = nl < 0 ? '' : text.slice(nl + 1);
-          void editItem(item.id, { title: first, note: rest });
-        }} />
+      <div className="dt-note-top">
+        <input className="dt-title-input" defaultValue={item.title} aria-label="Tên"
+          onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== item.title) void editItem(item.id, { title: t }); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.nextElementSibling as HTMLElement | null)?.focus(); } }} />
+        <ItemMenu item={item} onDeleted={onDeleted} />
       </div>
+      <textarea className="dt-full-note" defaultValue={item.note} aria-label="Note"
+        onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
     </div>
   );
 }

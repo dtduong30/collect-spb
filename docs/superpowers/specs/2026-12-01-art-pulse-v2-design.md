@@ -88,9 +88,11 @@ Additional:
 | **watch_log** | `item_id`, `watched_on` (date), `rating?` (1–10), `rewatch` (bool), `note?` |
 | **person** | `name`, `aliases[]`, `merged_into?`, `note`, `links[]`, `private` |
 | **saved_filter** | `name`, `query` (jsonb: kind, status, format, tags, people, text), `private`, `position` |
-| **tag** | `name`, `aliases[]`, `merged_into?` (no groups; v1 tag groups dropped) |
+| **tag** | `name`, `aliases[]`, `merged_into?`, `grp?` (`genre` \| `country` \| `mood` \| `other`; null = guessed from the name, see below) |
 
 Link fields on item: `link_state` (null \| `alive` \| `dead` \| `unknown`), `link_checked_at`, `link_fail_count`, `fetched_title?`, `review` (bool: in the Dọn queue).
+
+Tag groups (author's call, 2026-12-01, after trying v2): tags are grouped **Thể loại · Quốc gia · Cảm giác · Khác**, a fixed set. A tag's group is the author's choice (`tags.grp`, migration `011_tag_group.sql`) or, when null, guessed from its name at display time (`lib/tagGroup.ts`: "Phim hàn" → Quốc gia, "Chill" → Cảm giác, "Disney" → Khác, else Thể loại), so imported tags need no backfill. The filter shows one chip row per group; long-press (touch) or right-click (desktop) on a tag picks another group.
 
 Rules
 - Displayed rating of a watch = rating of its latest `watch_log` entry, else `item.rating`. Marking **Đã xem** creates a `watch_log` row dated today; stars and note are optional and editable inline. "Xem lại" on a done item adds another row with `rewatch = true`.

@@ -1,5 +1,5 @@
 // Task 10: v2 item actions — offline writes to Dexie store
-import { type Item, type Kind, type WatchStatus, type Source, type FilterQuery, type Format, type Person, type Tag, type SavedFilter } from './types';
+import { type Item, type Kind, type WatchStatus, type Source, type FilterQuery, type Format, type Person, type Tag, type SavedFilter, type TagGroup } from './types';
 import { db, write, update, updateMany } from './local';
 import { canonUrl, parseLine, inferFormat, normCode, siteOf } from './parse';
 import { personId, tagId } from './names';
@@ -448,4 +448,9 @@ export async function editPerson(id: string, patch: PersonEdit): Promise<void> {
 /** Dọn: attach a suggested person to an item (no duplicates). */
 export async function addPerson(itemId: string, personId: string): Promise<void> {
   await update('items', itemId, (cur) => (cur.people.includes(personId) ? undefined : { ...cur, people: [...cur.people, personId] }));
+}
+
+/** Move a tag to another group (Thể loại · Quốc gia · Cảm giác · Khác); syncs like any edit. */
+export async function setTagGroup(tagId: string, grp: TagGroup): Promise<void> {
+  await update('tags', tagId, (cur) => ({ ...cur, grp }));
 }

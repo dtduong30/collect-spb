@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { addEntry } from '@/lib/actions';
 import { db } from '@/lib/local';
 import type { SakugaButton, SakugaInput } from './sakuga.d';
@@ -13,113 +13,87 @@ type Props = {
   filmHosts: Set<string>;
 };
 
+const KINDS = ['watch', 'site', 'person', 'note'] as const;
+type Tabs = HTMLElement & { selected: number };
+
+/**
+ * Thêm (spec §6.4). The native <dialog> is the single source of truth: every way out (Huỷ, backdrop, Esc, ⌘Enter)
+ * calls dialog.close(), and its `close` event tells the parent. Enter saves and keeps the sheet open for the next entry.
+ */
 export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const inputRef = useRef<SakugaInput>(null);
-  const saveBtnRef = useRef<SakugaButton>(null);
-  const tabsRef = useRef<HTMLElement>(null);
-  const [kind, setKind] = useState(0); // 0=watch, 1=site, 2=person, 3=note
-  const [isOpen, setIsOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<SakugaInput>(null);
+  const save = useRef<SakugaButton>(null);
+  const tabs = useRef<Tabs>(null);
+  const kind = useRef(0);
+  // the latest props for listeners attached once
+  const latest = useRef({ isPrivate, filmHosts, onSaved, onClose });
+  latest.current = { isPrivate, filmHosts, onSaved, onClose };
 
-  const closeDialog = useCallback(() => {
-    setIsOpen(false);
-    onClose();
-  }, [onClose]);
-
-  // Sync dialog open/close with prop
   useEffect(() => {
-    if (open && !isOpen) {
-      setIsOpen(true);
-      dialogRef.current?.showModal();
-      // Restore last kind from meta
-      db.meta.get('addKind').then((v: any) => {
-        const idx = typeof v === 'string' ? ['watch', 'site', 'person', 'note'].indexOf(v) : 0;
-        if (idx >= 0) {
-          setKind(idx);
-          tabsRef.current?.setAttribute('index', String(idx));
-        }
+    const d = dialog.current;
+    if (!d) return;
+    if (open && !d.open) {
+      d.showModal();
+      db.meta.get('addKind').then((row) => {
+        const i = KINDS.indexOf(row?.value as (typeof KINDS)[number]);
+        kind.current = i < 0 ? 0 : i;
+        if (tabs.current) tabs.current.selected = kind.current;
       });
-      // Focus input after dialog opens
-      setTimeout(() => inputRef.current?.focus(), 0);
-    } else if (!open && isOpen) {
-      dialogRef.current?.close();
-      setIsOpen(false);
-    }
-  }, [open, isOpen]);
+      requestAnimationFrame(() => input.current?.focus());
+    } else if (!open && d.open) d.close();
+  }, [open]);
 
-  // Focus input on mount
   useEffect(() => {
-    if (isOpen) {
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          if (e.metaKey || e.ctrlKey) handleSave(true);
-          else handleSave(false);
-        } else if (e.key === 'Escape') {
-          closeDialog();
-        }
-      };
-      dialogRef.current?.addEventListener('keydown', handleKeyDown);
-      return () => dialogRef.current?.removeEventListener('keydown', handleKeyDown);
+    const d = dialog.current!, t = tabs.current!, b = save.current!;
+    async function submit(closeAfter: boolean) {
+      const el = input.current;
+      const text = el?.value.trim();
+      if (!el || !text) return;
+      const { isPrivate, filmHosts, onSaved } = latest.current;
+      const r = await addEntry(KINDS[kind.current], text, { private: isPrivate, filmHosts });
+      if (r.existed || closeAfter) d.close();
+      else { b.done(); el.value = ''; el.focus(); }
+      onSaved(r.id, r.existed);
     }
-  }, [isOpen, closeDialog]);
-
-  // Listen for tabs change
-  useEffect(() => {
-    const el = tabsRef.current;
-    if (!el) return;
-    const handler = (e: CustomEvent) => {
-      const idx = e.detail.index;
-      setKind(idx);
-      db.meta.put({ key: 'addKind', value: ['watch', 'site', 'person', 'note'][idx] });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.isComposing) return; // isComposing: a Vietnamese IME is still choosing a letter
+      e.preventDefault();
+      void submit(e.metaKey || e.ctrlKey);
     };
-    el.addEventListener('change', handler as EventListener);
-    return () => el.removeEventListener('change', handler as EventListener);
+    const onTab = (e: Event) => {
+      kind.current = (e as CustomEvent<{ index: number }>).detail.index;
+      void db.meta.put({ key: 'addKind', value: KINDS[kind.current] });
+      input.current?.focus();
+    };
+    const onSave = () => void submit(false);
+    const onBackdrop = (e: MouseEvent) => { if (e.target === d) d.close(); }; // a click on ::backdrop targets the dialog itself
+    const onClosed = () => latest.current.onClose();
+    d.addEventListener('keydown', onKey);
+    d.addEventListener('click', onBackdrop);
+    d.addEventListener('close', onClosed);
+    t.addEventListener('change', onTab);
+    b.addEventListener('click', onSave);
+    return () => {
+      d.removeEventListener('keydown', onKey); d.removeEventListener('click', onBackdrop); d.removeEventListener('close', onClosed);
+      t.removeEventListener('change', onTab); b.removeEventListener('click', onSave);
+    };
   }, []);
 
-  const handleSave = useCallback(async (closeAfter: boolean) => {
-    const el = inputRef.current;
-    if (!el) return;
-    const text = el.value.trim();
-    if (!text) return;
-    const kinds = ['watch', 'site', 'person', 'note'] as const;
-    const k = kinds[kind];
-    const saveBtn = saveBtnRef.current;
-    try {
-      const result = await addEntry(k, text, { private: isPrivate, filmHosts });
-      if (result.existed) {
-        closeDialog();
-        onSaved(result.id, true);
-      } else {
-        saveBtn?.done();
-        el.value = '';
-        el.focus();
-        onSaved(result.id, false);
-        if (closeAfter) closeDialog();
-      }
-    } catch {}
-  }, [kind, isPrivate, filmHosts, closeDialog, onSaved]);
-
-  const handleCloseClick = (e: React.MouseEvent) => {
-    if (e.target === dialogRef.current) closeDialog();
-  };
-
   return (
-    <dialog ref={dialogRef} className="add-dlg" onClick={handleCloseClick}>
-      <sakuga-tabs
-        ref={tabsRef as any}
-        label="Loại"
-        className="add-tabs"
-      >
-        <option>Xem</option>
-        <option>Site</option>
-        <option>Diễn viên</option>
-        <option>Note</option>
-      </sakuga-tabs>
-      <sakuga-input placeholder="Tên hoặc link" ref={inputRef as any} autoFocus />
-      <div className="add-actions">
-        <button type="button" className="pill" onClick={closeDialog}>Huỷ</button>
-        <sakuga-button ref={saveBtnRef as any} class="add-save" onClick={() => handleSave(false)}>Lưu</sakuga-button>
+    <dialog ref={dialog} className="add-dlg">
+      <div className="add-body">
+        <sakuga-tabs ref={tabs} label="Loại">
+          <option>Xem</option>
+          <option>Site</option>
+          <option>Diễn viên</option>
+          <option>Note</option>
+        </sakuga-tabs>
+        <sakuga-input ref={input} label="Tên hoặc link" placeholder="Tên hoặc link" />
+        <div className="add-actions">
+          <button type="button" className="pill" onClick={() => dialog.current?.close()}>Huỷ</button>
+          <sakuga-button ref={save} class="add-save">Lưu</sakuga-button>
+        </div>
       </div>
     </dialog>
   );

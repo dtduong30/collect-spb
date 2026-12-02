@@ -1,10 +1,12 @@
-.sit { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 120px; }
+.sit { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 120px; }
 .sit-group { display: flex; flex-direction: column; gap: 6px; }
-.sit-tag { padding: 4px 16px; }
+.sit-tag { padding: 4px 20px; }
 
-.sit .row { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.sit .row { border-bottom: 1px solid var(--line); }
 .sit .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sit .row:active { background: var(--panel); }
 
 @media (prefers-reduced-motion: reduce) { .sit .row { transition: none; } }
+/* rows run edge to edge; everything else keeps the shared 20px gutter */
+.sit > :not(.rows):not(.sit-group), .sit .label { padding-inline: 20px; }

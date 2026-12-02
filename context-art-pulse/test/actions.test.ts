@@ -4,7 +4,7 @@ import { db } from '../lib/local';
 import {
   addEntry, today, markWatched, setRating, setStatus, setKind,
   addTag, removeTag, setPrivate, archive, restore, remove,
-  triage, mergePeople, saveFilter, editItem, editPerson, addPerson,
+  triage, mergePeople, saveFilter, editItem, editPerson, addPerson, setTagGroup,
 } from '../lib/actions';
 import { canonUrl } from '../lib/parse';
 
@@ -387,5 +387,13 @@ describe('addPerson', () => {
     await db.items.put(item('ap1', { people: [] }));
     await addPerson('ap1', 'p_a'); await addPerson('ap1', 'p_a');
     expect((await db.items.get('ap1'))!.people).toEqual(['p_a']);
+  });
+});
+
+describe('setTagGroup', () => {
+  it('stores the chosen group on the tag', async () => {
+    await db.tags.put({ id: 't_disney', name: 'Disney', aliases: [], mergedInto: null, updatedAt: '', deletedAt: null, seq: 0 });
+    await setTagGroup('t_disney', 'genre');
+    expect((await db.tags.get('t_disney'))!.grp).toBe('genre');
   });
 });

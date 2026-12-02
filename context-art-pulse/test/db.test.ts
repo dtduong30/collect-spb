@@ -77,4 +77,10 @@ describe('db v2 schema', () => {
   it('a Date at local midnight maps to that calendar day', () => {
     expect(fromSql('watch_logs', { watched_on: new Date(2026, 10, 30) }).watchedOn).toBe('2026-11-30');
   });
+  it('tags.grp accepts the four groups or null, nothing else', async () => {
+    const db = await testDb();
+    const ins = (id: string, grp: string | null) => db.query(`insert into tags (id, name, grp, updated_at, seq) values ($1, $1, $2, now(), nextval('change_seq'))`, [id, grp]);
+    await ins('a', null); await ins('b', 'country');
+    await expect(ins('c', 'colour')).rejects.toThrow();
+  });
 });

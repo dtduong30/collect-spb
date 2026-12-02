@@ -22,6 +22,7 @@ import Review from './Review';
 import Add from './Add';
 import Palette from './Palette';
 import SelectionBar from './SelectionBar';
+import TagInput from './TagInput';
 
 const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
@@ -37,6 +38,7 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [tagFor, setTagFor] = useState<string[] | null>(null);
 
   useEffect(() => {
     const onHash = () => setRoute(fromHash(location.hash));
@@ -53,6 +55,37 @@ export default function App() {
   }, [picked]);
   useEffect(() => { setPicked(new Set()); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
   useEffect(() => startSyncTriggers(), []);
+  // iPhone: swipe right from the left edge goes back (no back buttons). The page follows the finger.
+  useEffect(() => {
+    const app = () => document.querySelector<HTMLElement>('.app');
+    let x0 = 0, y0 = 0, on = false;
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0];
+      on = innerWidth < 900 && t.clientX < 28 && location.hash.length > 2 && !document.querySelector('dialog[open]');
+      x0 = t.clientX; y0 = t.clientY;
+    };
+    const move = (e: TouchEvent) => {
+      if (!on) return;
+      const t = e.touches[0], dx = t.clientX - x0;
+      if (Math.abs(t.clientY - y0) > 40 && dx < 30) { on = false; app()?.style.removeProperty('--swipe'); return; } // a vertical scroll
+      app()?.style.setProperty('--swipe', Math.max(0, dx) + 'px');
+    };
+    const end = (e: TouchEvent) => {
+      if (!on) return;
+      on = false;
+      const dx = e.changedTouches[0].clientX - x0;
+      app()?.style.removeProperty('--swipe');
+      if (dx > 80) history.back();
+    };
+    addEventListener('touchstart', start, { passive: true });
+    addEventListener('touchmove', move, { passive: true });
+    addEventListener('touchend', end);
+    addEventListener('touchcancel', end);
+    return () => {
+      removeEventListener('touchstart', start); removeEventListener('touchmove', move);
+      removeEventListener('touchend', end); removeEventListener('touchcancel', end);
+    };
+  }, []);
   useEffect(() => {
     const onAct = () => touch();
     const onWake = () => { if (document.visibilityState === 'visible') checkIdle(); };
@@ -85,7 +118,7 @@ export default function App() {
   const dataView = route.view === 'home' ? 'home' : route.view === 'list' ? 'list' : 'detail';
   const targets = picked.size ? [...picked] : selectedId && route.view === 'item' ? [selectedId] : [];
   const nextKind = { watch: 'site', site: 'note', note: 'watch' } as const;
-  // ponytail: tag name and filter name use the native prompt (empty message); a custom inline field if it feels wrong
+  // ponytail: the saved-filter name still uses the native prompt; TagInput-style field if it feels wrong
   const commands = commandList({
     open: go, addOpen: () => setAddOpen(true), lock,
     checkLinks: (ids) => postLinkChecks(ids, () => {}),
@@ -105,7 +138,7 @@ export default function App() {
         : which === 'site' || which === 'note' ? { kind: which } : {};
       void saveFilter(name, q, mode.unlocked);
     },
-    tag: (ids) => { const name = prompt('')?.trim(); if (name) void addTag(ids, name); },
+    tag: (ids) => setTagFor(ids),
     kind: (ids) => { const it = store.items.find((i) => i.id === ids[0]); if (it) void setKind(ids, nextKind[it.kind]); },
     togglePrivate: (ids) => setPrivate(ids, !ids.every((id) => store.items.find((i) => i.id === id)?.private)),
   });
@@ -125,15 +158,12 @@ export default function App() {
         onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock} />
       <section className="list" key={'l' + toHash({ view: 'list', which })}>
         <header className="bar">
-          <button type="button" className="icon back" onClick={() => history.back()} aria-label="←">←</button>
           <h2 className="label">{listName(which)}</h2>
         </header>
         {middle}
       </section>
       <section className="detail" key={'d' + (selectedId ?? '')}>
-        <header className="bar">
-          <button type="button" className="icon back" onClick={() => history.back()} aria-label="←">←</button>
-        </header>
+        <header className="bar" />
         {route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onDeleted={() => history.back()} />}
         {route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
       </section>
@@ -142,7 +172,14 @@ export default function App() {
         onSaved={(id, existed) => { if (existed) openItem(id); }} />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} store={store} selection={targets}
         openItem={openItem} openPerson={openPerson} commands={commands} />
-      {picked.size > 0 && <SelectionBar ids={[...picked]} onClear={() => setPicked(new Set())} />}
+      {picked.size > 0 && <SelectionBar ids={[...picked]} store={store} onClear={() => setPicked(new Set())} />}
+      {tagFor && (
+        <div className="scrim" onClick={() => setTagFor(null)}>
+          <div className="tagsheet" onClick={(e) => e.stopPropagation()}>
+            <TagInput store={store} onPick={(n) => { void addTag(tagFor, n); setTagFor(null); }} onClose={() => setTagFor(null)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

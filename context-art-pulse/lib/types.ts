@@ -21,7 +21,9 @@ export type WatchLog = Row & { id: string; itemId: string; watchedOn: string; ra
 
 export type Person = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null; note: string; links: string[]; private: boolean };
 
-export type Tag = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null };
+export type TagGroup = 'genre' | 'country' | 'mood' | 'other';
+/** grp: the author's choice; absent/null = guessed from the name (lib/tagGroup.ts) */
+export type Tag = Row & { id: string; name: string; aliases: string[]; mergedInto: string | null; grp?: TagGroup | null };
 
 export type FilterQuery = { kind?: Kind; status?: WatchStatus; format?: Format; tags?: string[]; people?: string[]; text?: string };
 
@@ -72,6 +74,6 @@ export const COLUMNS: Record<Table, readonly string[]> = {
     'format', 'code', 'status', 'rating', 'keyword', 'link_state', 'link_checked_at', 'link_fail_count', 'fetched_title', 'review'],
   watch_logs: [...BASE, 'item_id', 'watched_on', 'rating', 'rewatch', 'note'],
   people: [...BASE, 'name', 'aliases', 'merged_into', 'note', 'links', 'private'],
-  tags: [...BASE, 'name', 'aliases', 'merged_into'],
+  tags: [...BASE, 'name', 'aliases', 'merged_into', 'grp'],
   saved_filters: [...BASE, 'name', 'query', 'private', 'position'],
 };

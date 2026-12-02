@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { starsFromPointer } from '../components/Stars';
+import { starsFromPointer } from '../lib/stars';
 
 describe('starsFromPointer', () => {
   it('left half of star 3 → 5', () => {
