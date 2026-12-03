@@ -1,13 +1,17 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { __testReset, pendingChanges, resetAndPull, syncNow } from '../lib/sync-client';
+import { __testReset, pendingChanges, resetAndPull, reconcile, syncNow } from '../lib/sync-client';
 
 const item = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, kind: 'watch', title: id, url: null, urlCanon: null, private: false, tags: [], people: [], note: '', archived: false, sources: [], addedAt: '2026-01-01T00:00:00Z', format: null, code: null, status: null, rating: null, keyword: null, linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, updatedAt: '', deletedAt: null, seq: 0, ...over }) as any;
 
 const reply = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
 const ok = (o: object = {}) => reply({ cursor: 1, changes: [], more: false, created: [], rejected: [], ...o });
+
+const idsReply = (ids: Record<string, string[]>, status = 200) => new Response(JSON.stringify(ids), { status });
+const allIds = { items: ['a', 'b'], watch_logs: [], people: [], tags: [], saved_filters: [] };
+const emptyIds = { items: [], watch_logs: [], people: [], tags: [], saved_filters: [] };
 
 beforeEach(async () => {
   __testReset();
@@ -89,5 +93,96 @@ describe('pendingChanges', () => {
     expect(await pendingChanges()).toBe(1);
     await db.outbox.add({ table: 'items', id: 'b' });
     expect(await pendingChanges()).toBe(2);
+  });
+});
+
+describe('reconcile', () => {
+  it('removes local rows missing from the server list', async () => {
+    await db.items.put(item('a'));
+    const r = await reconcile(async () => idsReply(emptyIds));
+    expect(r.removed).toBe(1);
+    expect(await db.items.get('a')).toBeUndefined();
+  });
+
+  it('keeps a local row that is in the outbox even when missing from the server list', async () => {
+    await db.items.put(item('b'));
+    await db.outbox.add({ table: 'items', id: 'b' });
+    const r = await reconcile(async () => idsReply(emptyIds));
+    expect(r.removed).toBe(0);
+    expect(await db.items.get('b')).not.toBeUndefined();
+  });
+
+  it('keeps a row present on the server list', async () => {
+    await db.items.put(item('c'));
+    const serverIds = { items: ['c'], watch_logs: [], people: [], tags: [], saved_filters: [] };
+    const r = await reconcile(async () => idsReply(serverIds));
+    expect(r.removed).toBe(0);
+    expect(await db.items.get('c')).not.toBeUndefined();
+  });
+
+  it('removes nothing on a non-ok response', async () => {
+    await db.items.put(item('d'));
+    const r = await reconcile(async () => new Response('{}', { status: 500 }));
+    expect(r.removed).toBe(0);
+    expect(await db.items.get('d')).not.toBeUndefined();
+  });
+
+  it('returns the correct removed count', async () => {
+    await db.items.put(item('x'));
+    await db.items.put(item('y'));
+    await db.items.put(item('z'));
+    const serverIds = { items: ['z'], watch_logs: [], people: [], tags: [], saved_filters: [] };
+    const r = await reconcile(async () => idsReply(serverIds));
+    expect(r.removed).toBe(2);
+    expect(await db.items.get('x')).toBeUndefined();
+    expect(await db.items.get('y')).toBeUndefined();
+    expect(await db.items.get('z')).not.toBeUndefined();
+  });
+});
+describe('reconcile holds the sync lock', () => {
+  it('a sync requested during reconcile waits until reconcile is done', async () => {
+    const { reconcile, syncNow, __testReset } = await import('../lib/sync-client');
+    __testReset();
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fetcher = (async (url: string) => {
+      if (url === '/api/ids') { order.push('ids'); await gate; return new Response(JSON.stringify({ items: [], watch_logs: [], people: [], tags: [], saved_filters: [] })); }
+      order.push('sync');
+      return new Response(JSON.stringify({ cursor: 0, changes: [], more: false, created: [], rejected: [] }));
+    }) as unknown as typeof fetch;
+    const r = reconcile(fetcher);
+    await new Promise((x) => setTimeout(x, 10));
+    const s = syncNow(fetcher);
+    await new Promise((x) => setTimeout(x, 10));
+    expect(order).toEqual(['ids']); // the sync has not started yet
+    release();
+    await r; await s;
+    expect(order).toEqual(['ids', 'sync']);
+  });
+});
+
+describe('locks are released', () => {
+  const ok = (body: object) => new Response(JSON.stringify(body));
+  const fetcher = (async (url: string) => url === '/api/ids'
+    ? ok({ items: [], watch_logs: [], people: [], tags: [], saved_filters: [] })
+    : ok({ cursor: 0, changes: [], more: false, created: [], rejected: [] })) as unknown as typeof fetch;
+  it('a normal sync runs once after a reset has finished (no endless waiting)', async () => {
+    const m = await import('../lib/sync-client');
+    m.__testReset();
+    await m.resetAndPull(fetcher);
+    let calls = 0;
+    const counting = (async (u: string, i: RequestInit) => { calls++; return fetcher(u, i); }) as unknown as typeof fetch;
+    await m.syncNow(counting);
+    expect(calls).toBe(1);
+  });
+  it('a normal sync runs once after a reconcile has finished', async () => {
+    const m = await import('../lib/sync-client');
+    m.__testReset();
+    await m.reconcile(fetcher);
+    let calls = 0;
+    const counting = (async (u: string, i: RequestInit) => { calls++; return fetcher(u, i); }) as unknown as typeof fetch;
+    await m.syncNow(counting);
+    expect(calls).toBe(1);
   });
 });
