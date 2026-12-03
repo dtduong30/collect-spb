@@ -48,9 +48,11 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       {row('trash', LIST_NAME.trash)}
       <div className="grow" />
       <div className="footer-card">
-        <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
         {unlocked && <Scope variant="card" />}
-        <button type="button" className={'icon round reload' + (reloading ? ' busy' : '')} onClick={onReload} disabled={reloading} aria-busy={reloading} aria-label="Tải lại"><ReloadIcon size={18} /></button>
+        <div className="footer-row">
+          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
+          <button type="button" className={'icon round reload' + (reloading ? ' busy' : '')} onClick={onReload} disabled={reloading} aria-busy={reloading} aria-label="Tải lại"><ReloadIcon size={18} /></button>
+        </div>
       </div>
     </nav>
   );

@@ -2,7 +2,7 @@
 import { setScope, useMode, type Scope as S } from '@/lib/mode';
 import { LockIcon } from './Icons';
 
-const STEPS: [S, React.ReactNode][] = [['all', 'Tất cả'], ['public', 'Thường'], ['private', <LockIcon key="l" size={13} />]];
+const STEPS: [S, React.ReactNode][] = [['all', 'Tất cả'], ['public', 'Thường'], ['private', <LockIcon key="l" size={16} />]];
 
 type Props = { variant?: 'card' | 'bar' };
 
