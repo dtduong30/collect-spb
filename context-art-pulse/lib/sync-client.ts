@@ -4,14 +4,59 @@ import type { Change, SyncResult } from './sync-server';
 
 type Fetcher = typeof fetch;
 const URL = '/api/sync';
+const IDS_URL = '/api/ids';
 export const PUSH_BATCH = 200; // rows per push request; the server spends several round trips per row
+
+const TABLES = ['items', 'watch_logs', 'people', 'tags', 'saved_filters'] as const;
+
+/** Fetch every server id and remove local rows that are no longer on the server.
+ * Rows pending in the outbox (unsynced creates/edits) are kept.
+ * Waits for any running sync or reset first. Returns the number of rows removed. */
+export function reconcile(fetcher: Fetcher = fetch): Promise<{ removed: number }> {
+  // Holds the same exclusive slot as a reset: no sync may pull rows between the id snapshot and the delete,
+  // or a row created on another device meanwhile would be missing from the list and deleted here for good.
+  if (reconciling) return reconciling;
+  const p: Promise<{ removed: number }> = go().finally(() => { if (reconciling === p) reconciling = null; });
+  reconciling = p;
+  return p;
+  async function go(): Promise<{ removed: number }> {
+  if (reset) await reset.catch(() => {});
+  while (running) await running.catch(() => {});
+
+  const res = await fetcher(IDS_URL);
+  // R15: session gone → log in again; nothing removed.
+  if (res.status === 401) { globalThis.location?.assign('/login'); return { removed: 0 }; }
+  if (!res.ok) return { removed: 0 };
+
+  const serverIds = (await res.json()) as Record<string, string[]>;
+  let removed = 0;
+
+  await db.transaction('rw', [...TABLES.map((t) => (db as any)[t]), db.outbox], async () => {
+    // Snapshot pending outbox entries inside the transaction so a late sync can't race us.
+    const pending = new Set((await db.outbox.toArray()).map((e: any) => e.table + ':' + e.id));
+    for (const table of TABLES) {
+      const keep = new Set(serverIds[table] ?? []);
+      const all = await (db as any)[table].toArray();
+      const toDelete = all.filter((row: any) => !keep.has(row.id) && !pending.has(table + ':' + row.id));
+      for (const row of toDelete) {
+        await (db as any)[table].delete(row.id);
+        removed++;
+      }
+    }
+  });
+
+  return { removed };
+  }
+}
 
 /** Wait for any running/queued sync, then clear local data and pull from cursor 0. */
 export function resetAndPull(fetcher: Fetcher = fetch): Promise<{ pulled: number }> {
   // `reset` is set synchronously before the first await, so any syncNow/scheduleSync call made
   // meanwhile waits here instead of racing the clear-and-pull below.
   if (reset) return reset;
-  const p = (reset = go()).finally(() => { if (reset === p) reset = null; });
+  // the lock is the wrapped promise itself, so the finally can tell it is still the current one and release it
+  const p: Promise<{ pulled: number }> = go().finally(() => { if (reset === p) reset = null; });
+  reset = p;
   return p;
   async function go(): Promise<{ pulled: number }> {
     // Wait for any running sync to finish. A queued follow-up defers to `reset` via syncNow.
@@ -95,11 +140,13 @@ type Result = { pushed: number; pulled: number };
 let running: Promise<Result> | null = null;
 let queued: Promise<Result> | null = null;
 let reset: Promise<{ pulled: number }> | null = null;
+let reconciling: Promise<{ removed: number }> | null = null;
 
 /** One sync at a time; calls made meanwhile share a single follow-up run. */
 export function syncNow(fetcher: Fetcher = fetch): Promise<Result> {
   // A reset clears and refills the local store: no sync may start until it is done.
   if (reset) return reset.then(() => syncNow(fetcher), () => syncNow(fetcher));
+  if (reconciling) return reconciling.then(() => syncNow(fetcher), () => syncNow(fetcher));
   if (!running) return (running = run(fetcher).finally(() => (running = null)));
   return (queued ??= running.catch(() => {}).then(() => { queued = null; return syncNow(fetcher); }));
 }
@@ -120,7 +167,13 @@ function retryInBackground() {
 /** Sync on open, visibilitychange, focus, online and every 3 minutes while visible. Returns a cleanup fn. */
 export function startSyncTriggers(): () => void {
   if (typeof window === 'undefined') return () => {};
-  const go = () => { syncNow().catch(() => {}); };
+  // Reconcile once per page load, right after the first successful sync.
+  let reconciled = false;
+  const go = () => {
+    syncNow().then(() => {
+      if (!reconciled) { reconciled = true; reconcile().catch(() => {}); } // once per mount; failure ignored
+    }).catch(() => {});
+  };
   const onVisible = () => { if (document.visibilityState === 'visible') go(); };
   const tick = setInterval(() => { if (document.visibilityState === 'visible') go(); }, 3 * 60 * 1000);
   document.addEventListener('visibilitychange', onVisible);
@@ -135,4 +188,5 @@ export function __testReset(): void {
   running = null;
   queued = null;
   reset = null;
+  reconciling = null;
 }
