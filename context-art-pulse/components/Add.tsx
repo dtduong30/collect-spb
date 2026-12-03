@@ -101,7 +101,7 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
         <sakuga-input ref={input} label="Tên hoặc link" placeholder="Tên hoặc link" />
         <div className="add-actions">
           {unlocked && (
-            <button type="button" className={'icon round add-lock' + (priv ? ' on' : '')} aria-pressed={priv} aria-label="🔒"
+            <button type="button" className={'icon round add-lock' + (priv ? ' on' : '')} aria-pressed={priv} aria-label="Khoá"
               onClick={() => setPriv((v) => !v)}>{priv ? <LockIcon size={18} /> : <UnlockIcon size={18} />}</button>
           )}
           <button type="button" className="add-cancel" onClick={() => dialog.current?.close()}>Huỷ</button>

@@ -53,7 +53,7 @@ export default function SelectionBar({ ids, store, onClear }: Props) {
               )}
               <button type="button" className="chip" onClick={() => setTagging(true)}>+ Tag</button>
               <button type="button" className="chip" onClick={() => setKinding(true)}>Đổi loại</button>
-              <button type="button" className={'chip' + (allPrivate ? ' on' : '')} aria-pressed={allPrivate} aria-label="🔒"
+              <button type="button" className={'chip' + (allPrivate ? ' on' : '')} aria-pressed={allPrivate} aria-label="Khoá"
                 onClick={run(() => setPrivate(ids, !allPrivate))}>🔒</button>
               <button type="button" className="chip" onClick={run(() => archive(ids))}>Lưu trữ</button>
             </div>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
 import { titleOf, shownRating, siteAction } from '@/lib/views';
 import { addTag, editItem, markWatched, setRating, removeTag, setPrivate } from '@/lib/actions';
-import { useMode } from '@/lib/mode';
+import { useMode, visible } from '@/lib/mode';
 import { LockIcon, UnlockIcon } from './Icons';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
 import { editLog, deleteLog } from '@/lib/logs';
@@ -12,18 +12,40 @@ import ItemMenu from './ItemMenu';
 import TagInput from './TagInput';
 import PersonInput from './PersonInput';
 import { GROUPS, groupOf } from '@/lib/tagGroup';
+import { related } from '@/lib/related';
 
 const FORMAT_NAME = { film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' } as const;
 const FORMATS = Object.keys(FORMAT_NAME) as (keyof typeof FORMAT_NAME)[];
 import './Detail.css';
 
-type Props = { store: Store; id: string; onPerson(personId: string): void; onDeleted(): void };
+type Props = {
+  store: Store;
+  id: string;
+  onPerson(personId: string): void;
+  onDeleted(): void;
+  onItem?(id: string): void;
+};
 
 const googleUrl = (title: string) => 'https://www.google.com/search?q=' + encodeURIComponent(title);
 
-export default function Detail({ store, id, onPerson, onDeleted }: Props) {
+export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props) {
   const item = useMemo(() => store.items.find((i) => i.id === id), [store, id]);
-  const { unlocked } = useMode();
+  const mode = useMode();
+  const { unlocked } = mode;
+  const rel = useMemo(() => (item ? related(store, item, visible) : []), [store, item, mode]);
+  const relatedSection = onItem && rel.length > 0 ? (
+    <div className="dt-section dt-related">
+      <span className="label">Liên quan</span>
+      <div className="rows">
+        {rel.map((r) => (
+          <button key={r.item.id} type="button" className="row dt-rel" onClick={() => onItem(r.item.id)}>
+            <span className="t">{titleOf(r.item)}</span>
+            <span className="why">{r.why}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : null;
   const btnRef = useRef<HTMLElement | null>(null);
   const siteBtnRef = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState(false);
@@ -99,7 +121,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
 
   // 🔒 on/off for this item; only an unlocked session sees it (locked, private items are not shown at all)
   const lockToggle = unlocked && (
-    <button type="button" className={'icon round dt-lock' + (item.private ? ' on' : '')} aria-pressed={item.private} aria-label="🔒"
+    <button type="button" className={'icon round dt-lock' + (item.private ? ' on' : '')} aria-pressed={item.private} aria-label="Khoá"
       onClick={() => void setPrivate([item.id], !item.private)}>{item.private ? <LockIcon size={18} /> : <UnlockIcon size={18} />}</button>
   );
   const titleRow = editing ? (
@@ -116,7 +138,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
     </div>
   ) : (
     <div className="dt-head">
-      <h1 className="dt-title" onClick={() => { setTitleVal(item.title); setEditing(true); }}>{titleOf(item)}</h1>
+      <h1 className="dt-title" title="Bấm để sửa tên" onClick={() => { setTitleVal(item.title); setEditing(true); }}>{titleOf(item)}</h1>
       {lockToggle}
     </div>
   );
@@ -131,7 +153,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
             {store.tags.get(t)?.name ?? t}<span className="dt-x" aria-hidden>×</span>
           </button>
         ))}
-        {!tagging && <button type="button" className="chip dt-add" aria-label="+ Tag" onClick={() => setTagging(true)}>+</button>}
+        {!tagging && <button type="button" className="chip dt-add" aria-label="Thêm tag" onClick={() => setTagging(true)}>+</button>}
       </div>
       {tagging && <TagInput store={store} exclude={item.tags} onPick={(n) => void addTag([item.id], n)} onClose={() => setTagging(false)} />}
     </div>
@@ -178,7 +200,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
                 <button type="button" className="dt-pill-x" aria-label="×" onClick={() => void removePersonFrom(item.id, p)}>×</button>
               </span>
             ))}
-            <button type="button" className="chip dt-add" aria-label="+ Diễn viên" onClick={() => setAddingPerson(true)}>+</button>
+            <button type="button" className="chip dt-add" aria-label="Thêm diễn viên" onClick={() => setAddingPerson(true)}>+</button>
           </div>
           {addingPerson && <PersonInput store={store} exclude={item.people}
             onPick={(n) => { void addPersonByName(item.id, n, item.private); setAddingPerson(false); }}
@@ -213,6 +235,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
             </div>
           </div>
         )}
+        {relatedSection}
       </div>
     );
   }
@@ -247,6 +270,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
           <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
             onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
         </div>
+        {relatedSection}
       </div>
     );
   }
@@ -263,6 +287,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
       </div>
       <textarea ref={noteBodyRef} className="dt-full-note" defaultValue={item.note} aria-label="Note"
         onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
+      {relatedSection}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Item, Kind } from '@/lib/types';
 import { archive, remove, restore, setKind, setPrivate, setStatus, markWatched } from '@/lib/actions';
+import { purge } from '@/lib/trash';
 import { showUndo } from './UndoToast';
 import './ItemMenu.css';
 
@@ -48,10 +49,17 @@ export default function ItemMenu({ item, onDeleted }: Props) {
     showUndo(undo);
     onDeleted();
   };
+  // Skips the trash: blanks the item on every device, no undo
+  const onPurge = async () => {
+    close();
+    if (!confirm('Xoá vĩnh viễn mục này? Không khôi phục được.')) return;
+    await purge([item.id]);
+    onDeleted();
+  };
 
   return (
     <>
-      <button type="button" className="icon im-trigger" aria-label="⋯" aria-haspopup="menu" onClick={() => setOpen(true)}>⋯</button>
+      <button type="button" className="icon im-trigger" aria-label="Menu" aria-haspopup="menu" onClick={() => setOpen(true)}>⋯</button>
       <dialog ref={dialogRef} className="im-dialog" onCancel={close} onClick={(e) => { if (e.target === dialogRef.current) close(); }}>
         <div className="im-sheet" role="menu">
           {!sub ? (
@@ -69,6 +77,7 @@ export default function ItemMenu({ item, onDeleted }: Props) {
                 ? <button type="button" role="menuitem" className="im-item" onClick={onArchive}>Khôi phục</button>
                 : <button type="button" role="menuitem" className="im-item" onClick={onArchive}>Lưu trữ</button>}
               <button type="button" role="menuitem" className="im-item danger" onClick={onDelete}>Xoá</button>
+              <button type="button" role="menuitem" className="im-item danger" onClick={onPurge}>Xoá vĩnh viễn</button>
             </>
           ) : (
             <>

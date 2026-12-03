@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { checkIdle, getSnapshot, hasPin, lock, setPin, setScope, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
+import { checkIdle, forgetPin, getSnapshot, hasPin, lock, setPin, setScope, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
 import type { Item } from '../lib/types';
 
 const base = { updatedAt: '', deletedAt: null, seq: 0 };
@@ -111,5 +111,24 @@ describe('mode', () => {
     // Clear meta and check
     await db.meta.clear();
     expect(await hasPin()).toBe(false);
+  });
+
+  it('forgetPin: right password drops the PIN so a new one can be set; wrong, limited or offline keeps it', async () => {
+    const answer = (status: number) => vi.fn(async () => new Response('{}', { status }));
+    vi.stubGlobal('fetch', answer(403));
+    expect(await forgetPin('x')).toBe('wrong');
+    vi.stubGlobal('fetch', answer(429));
+    expect(await forgetPin('x')).toBe('limit');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    expect(await forgetPin('x')).toBe('error');
+    expect(await hasPin()).toBe(true);
+    const f = answer(200);
+    vi.stubGlobal('fetch', f);
+    expect(await forgetPin('pw')).toBe('ok');
+    expect(f).toHaveBeenCalledWith('/api/repin', expect.objectContaining({ method: 'POST', body: JSON.stringify({ password: 'pw' }) }));
+    expect(await hasPin()).toBe(false);
+    await setPin('9999'); // no PIN now, so the gate may change while locked
+    expect(await unlockWithPin('9999')).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

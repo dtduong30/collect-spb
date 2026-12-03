@@ -15,6 +15,10 @@ const DDMM = (iso: string | null) => {
   return day + '/' + m;
 };
 
+const purgeOne = (id: string) => {
+  if (confirm('Xoá vĩnh viễn mục này? Không khôi phục được.')) void purge([id]);
+};
+
 export default function Trash({ store }: { store: Store }) {
   const mode = useMode();
   const { deleted, archived } = useMemo(
@@ -26,14 +30,19 @@ export default function Trash({ store }: { store: Store }) {
     <div className="trash">
       {deleted.length > 0 && (
         <div className="trash-group">
-          <span className="label">ĐÃ XOÁ</span>
+          <div className="trash-head">
+            <span className="label">ĐÃ XOÁ</span>
+            <button type="button" className="chip danger" onClick={() => {
+              if (confirm(`Xoá vĩnh viễn ${deleted.length} mục? Không khôi phục được.`)) void purge(deleted.map((it) => it.id));
+            }}>Xoá hết</button>
+          </div>
           <div className="rows">
             {deleted.map((it) => (
               <div key={it.id} className="row" aria-label={titleOf(it)}>
                 <span className="t">{titleOf(it)}</span>
                 <span className="trash-date">{DDMM(it.deletedAt)}</span>
                 <button type="button" className="chip" onClick={(e) => { e.stopPropagation(); void undelete([it.id]); }}>Khôi phục</button>
-                <button type="button" className="chip danger" onClick={(e) => { e.stopPropagation(); void purge([it.id]); }}>Xoá hẳn</button>
+                <button type="button" className="chip danger" onClick={(e) => { e.stopPropagation(); purgeOne(it.id); }}>Xoá hẳn</button>
               </div>
             ))}
           </div>
@@ -48,6 +57,7 @@ export default function Trash({ store }: { store: Store }) {
                 <span className="t">{titleOf(it)}</span>
                 <span className="trash-date">{DDMM(it.updatedAt)}</span>
                 <button type="button" className="chip" onClick={(e) => { e.stopPropagation(); void restore([it.id]); }}>Khôi phục</button>
+                <button type="button" className="chip danger" onClick={(e) => { e.stopPropagation(); purgeOne(it.id); }}>Xoá hẳn</button>
               </div>
             ))}
           </div>

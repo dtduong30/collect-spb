@@ -16,6 +16,7 @@
   color: var(--dim);
 }
 .rv-head .rv-arch { margin-left: auto; }
+.rv-h { font-size: 15px; font-weight: 600; margin: 0; }
 
 /* stage clips the fly-out so it never causes horizontal scroll */
 .rv-stage { overflow: hidden; }

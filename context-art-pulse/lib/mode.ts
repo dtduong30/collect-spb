@@ -55,6 +55,18 @@ export async function setPin(pin: string) {
   await db.meta.put({ key: 'pin', value: { salt: hex(salt), hash: await hash(pin, salt) } });
 }
 
+/** Quên PIN: the server checks the app password, then this device's PIN is dropped so a new one can be set. */
+export async function forgetPin(password: string): Promise<'ok' | 'wrong' | 'limit' | 'error'> {
+  const res = await fetch('/api/repin', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }),
+  }).catch(() => null);
+  if (res?.status === 403) return 'wrong';
+  if (res?.status === 429) return 'limit';
+  if (!res?.ok) return 'error';
+  await db.meta.delete('pin');
+  return 'ok';
+}
+
 export async function unlockWithPin(pin: string): Promise<boolean> {
   const rec = (await db.meta.get('pin'))?.value as { salt: string; hash: string } | undefined;
   if (!rec) return false;

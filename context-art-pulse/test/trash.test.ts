@@ -131,6 +131,14 @@ describe('purge', () => {
     expect(trashList(makeStore([row!]), true, NOW).deleted).toEqual([]);
   });
 
+  it('purges a live item straight from a list (Xoá vĩnh viễn, no trash step)', async () => {
+    await db.items.put(item('p3', { status: 'done', title: 'Seen' }));
+    await purge(['p3']);
+    const row = await db.items.get('p3');
+    expect([row!.title, row!.deletedAt]).toEqual(['', '1970-01-01T00:00:00.000Z']);
+    expect(trashList(makeStore([row!]), true, NOW).deleted).toEqual([]);
+  });
+
   it('soft-deletes the item logs with current timestamp', async () => {
     await db.items.put(item('p2', { deletedAt: '2026-06-10T00:00:00.000Z' }));
     await db.watch_logs.put({ id: 'l1', itemId: 'p2', watchedOn: '2026-01-01', rating: null, rewatch: false, note: '', updatedAt: '', deletedAt: null, seq: 1 } as any);

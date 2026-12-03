@@ -153,6 +153,7 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
   return (
     <section className="rv">
       <header className="rv-head">
+        <h2 className="rv-h">Dọn hàng chờ</h2>
         <span className="rv-count">{queue.length}</span>
         <button type="button" className="pill rv-arch" onClick={archiveDead}>Lưu trữ</button>
       </header>
@@ -209,16 +210,16 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
             )}
 
             <div className="rv-acts">
-              <button type="button" className="rv-act" onClick={() => fireAction('keep')}>
+              <button type="button" className="rv-act" aria-keyshortcuts="1" aria-label="Giữ (phím 1)" onClick={() => fireAction('keep')}>
                 <span className="rv-key" aria-hidden="true">1</span>Giữ
               </button>
-              <button type="button" className="rv-act" onClick={() => fireAction('watched')}>
+              <button type="button" className="rv-act" aria-keyshortcuts="2" aria-label="Đã xem (phím 2)" onClick={() => fireAction('watched')}>
                 <span className="rv-key" aria-hidden="true">2</span>Đã xem
               </button>
-              <button type="button" className="rv-act" onClick={() => fireAction('dead')}>
+              <button type="button" className="rv-act" aria-keyshortcuts="3" aria-label="Chết (phím 3)" onClick={() => fireAction('dead')}>
                 <span className="rv-key" aria-hidden="true">3</span>Chết
               </button>
-              <button type="button" className="rv-act" onClick={() => fireAction('later')}>
+              <button type="button" className="rv-act" aria-keyshortcuts="4" aria-label="Để sau (phím 4)" onClick={() => fireAction('later')}>
                 <span className="rv-key" aria-hidden="true">4</span>Để sau
               </button>
             </div>

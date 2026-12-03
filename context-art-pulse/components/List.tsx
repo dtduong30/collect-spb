@@ -4,7 +4,7 @@ import type { Store, Which } from '@/lib/views';
 import { listOf, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
-import { pickRandom } from '@/lib/stats';
+import { weightedPick } from '@/lib/discover';
 import type { Item, Format, TagGroup } from '@/lib/types';
 import Stars from './Stars';
 import { GROUPS, GROUP_NAME, groupOf } from '@/lib/tagGroup';
@@ -89,7 +89,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
   const hasFormats = which !== 'note';
   const diceRef = useRef<Item | null>(null);
   const roll = () => {
-    const pick = pickRandom(rows, diceRef.current ?? undefined);
+    const pick = weightedPick(rows, diceRef.current ?? undefined);
     if (!pick) return;
     diceRef.current = pick;
     onOpen(pick.id);

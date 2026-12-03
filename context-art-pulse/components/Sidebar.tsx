@@ -29,8 +29,8 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       <div className="brandrow">
         <b className="brand">art-pulse</b>
         <span className="tools">
-          <button type="button" className="icon round" onClick={onPalette} aria-label="⌘K" title="⌘K"><SearchIcon size={18} /></button>
-          <button type="button" className="icon round plus" onClick={onAdd} aria-label="+"><PlusIcon /></button>
+          <button type="button" className="icon round" onClick={onPalette} aria-label="Tìm kiếm" title="Tìm kiếm (⌘K)"><SearchIcon size={18} /></button>
+          <button type="button" className="icon round plus" onClick={onAdd} aria-label="Thêm mục"><PlusIcon /></button>
         </span>
       </div>
       {counts.review > 0 && row('review', LIST_NAME.review, counts.review)}
@@ -50,7 +50,7 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       <div className="footer-card">
         {unlocked && <Scope variant="card" />}
         <div className="footer-row">
-          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label="🔒">{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
+          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label={unlocked ? 'Khoá' : 'Mở khoá'}>{unlocked ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</button>
           <button type="button" className={'icon round reload' + (reloading ? ' busy' : '')} onClick={onReload} disabled={reloading} aria-busy={reloading} aria-label="Tải lại"><ReloadIcon size={18} /></button>
         </div>
       </div>

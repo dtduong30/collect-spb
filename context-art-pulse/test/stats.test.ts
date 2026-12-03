@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
-import { years, yearStats, diaryCsv, pickRandom } from '../lib/stats';
+import { years, yearStats, diaryCsv, pickRandom, localDay, yearCards, heatmap, dayEntries } from '../lib/stats';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
 const makeItem = (id: string, o: Partial<Item> = {}): Item => ({
@@ -201,6 +201,130 @@ describe('lib/stats', () => {
     it('falls back to arr when avoid removes all', () => {
       const result = pickRandom([2], 2, () => 0.5);
       expect([2]).toContain(result);
+    });
+  });
+
+  describe('localDay', () => {
+    it('extracts local date from ISO timestamp', () => {
+      // use 12:00Z so localDay is the same date in any timezone (UTC-12 to UTC+11)
+      expect(localDay('2026-01-15T12:00:00Z')).toBe('2026-01-15');
+      expect(localDay('2026-06-30T12:00:00Z')).toBe('2026-06-30');
+    });
+  });
+
+  describe('yearCards', () => {
+    it('"Tất cả" first with totals', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', addedAt: '2023-01-01T00:00:00Z' }),
+        makeItem('i2', { kind: 'note', addedAt: '2023-05-20T12:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: 8 }));
+      const cards = yearCards(s, allVis);
+      expect(cards[0]).toEqual({ year: null, watches: 1, added: 2, avgRating: 8 });
+      expect(cards[1].year).toBe(2023);
+      expect(cards[1].watches).toBe(1);
+      expect(cards[1].added).toBe(2);
+      expect(cards[1].avgRating).toBe(8);
+    });
+
+    it('a year with only added items appears', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', addedAt: '2022-01-01T00:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: 8 }));
+      const cards = yearCards(s, allVis);
+      expect(cards.map((c) => c.year)).toEqual([null, 2023, 2022]);
+      const c2022 = cards.find((c) => c.year === 2022)!;
+      expect(c2022).toEqual({ year: 2022, watches: 0, added: 1, avgRating: null });
+    });
+
+    it('private item hidden when vis excludes it', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', private: true, addedAt: '2023-01-01T00:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: 8 }));
+      const lockedVis = (it: Item) => !it.deletedAt && !it.private;
+      const cards = yearCards(s, lockedVis);
+      expect(cards[0]).toEqual({ year: null, watches: 0, added: 0, avgRating: null });
+      expect(cards.length).toBe(1);
+    });
+
+    it('avgRating null without ratings', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', addedAt: '2023-01-01T00:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: null }));
+      const cards = yearCards(s, allVis);
+      const c2023 = cards.find((c) => c.year === 2023)!;
+      expect(c2023.avgRating).toBeNull();
+      expect(c2023.watches).toBe(1);
+    });
+
+    it('newest year first', () => {
+      const s = makeStore([
+        makeItem('i1', { addedAt: '2022-01-01T00:00:00Z' }),
+        makeItem('i2', { addedAt: '2024-01-01T00:00:00Z' }),
+      ]);
+      const cards = yearCards(s, allVis);
+      expect(cards.map((c) => c.year)).toEqual([null, 2024, 2022]);
+    });
+  });
+
+  describe('heatmap', () => {
+    it('heatmap for a year: multiple of 7 days, starts on Monday, inRange matches year, counts land correctly', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', addedAt: '2023-06-15T12:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: null }));
+      s.items.push(makeItem('i2', { kind: 'note', addedAt: '2023-06-15T12:00:00Z' }));
+      const days = heatmap(s, allVis, 2023);
+      expect(days.length % 7).toBe(0);
+      // 2023-01-01 is Sunday; Monday on/before is 2022-12-26
+      expect(days[0].date).toBe('2022-12-26');
+      // every day of 2023 inRange, days outside not
+      for (const d of days) {
+        if (d.date >= '2023-01-01' && d.date <= '2023-12-31') expect(d.inRange).toBe(true);
+        else expect(d.inRange).toBe(false);
+      }
+      const day = days.find((d) => d.date === '2023-06-15')!;
+      expect(day.watches).toBe(1);
+      expect(day.added).toBe(2); // i1 and i2 both added 2023-06-15
+    });
+
+    it('heatmap(null, today): 371 days, last inRange day is today, later days out of range', () => {
+      const s = makeStore([]);
+      const days = heatmap(s, allVis, null, '2026-12-03');
+      expect(days.length).toBe(371);
+      expect(days.length % 7).toBe(0);
+      // days ascending
+      for (let i = 1; i < days.length; i++) expect(days[i].date > days[i - 1].date).toBe(true);
+      // last inRange is 2026-12-03
+      expect([...days].reverse().find((d) => d.inRange)!.date).toBe('2026-12-03');
+      // days after today have inRange:false
+      for (const d of days) {
+        if (d.date > '2026-12-03') expect(d.inRange).toBe(false);
+        else expect(d.inRange).toBe(true);
+      }
+    });
+  });
+
+  describe('dayEntries', () => {
+    it('watches before adds, deleted logs ignored, non-vis items excluded', () => {
+      const s = makeStore([
+        makeItem('i1', { status: 'done', addedAt: '2023-06-15T12:00:00Z', title: 'Movie A' }),
+        makeItem('i2', { kind: 'note', addedAt: '2023-06-15T12:00:00Z', title: 'Note B' }),
+        makeItem('i3', { status: 'done', addedAt: '2023-06-15T12:00:00Z', title: 'Movie C', deletedAt: '2023-01-01T00:00:00Z' }),
+      ]);
+      s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2023-06-15', rating: 8 }));
+      s.logs.push(makeLog('l2', { itemId: 'i1', watchedOn: '2023-06-15', rating: 6, deletedAt: '2023-01-01T00:00:00Z' }));
+      s.logs.push(makeLog('l3', { itemId: 'i3', watchedOn: '2023-06-15', rating: 7 }));
+      const entries = dayEntries(s, allVis, '2023-06-15');
+      // i1 watched (l1), i1 added, i2 added. i3 deleted, l2 deleted, l3 on deleted item
+      expect(entries.map((e) => ({ itemId: e.itemId, what: e.what, title: e.title }))).toEqual([
+        { itemId: 'i1', what: 'watch', title: 'Movie A' },
+        { itemId: 'i1', what: 'add', title: 'Movie A' },
+        { itemId: 'i2', what: 'add', title: 'Note B' },
+      ]);
     });
   });
 });

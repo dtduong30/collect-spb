@@ -8,7 +8,7 @@
 }
 .im-item {
   min-height: 44px; padding: 8px 12px; border-radius: 9px; text-align: left;
-  font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text);
+  font-size: 15px; color: var(--text);
   transition: background var(--t); }
 .im-item:hover { background: var(--bg); }
 .im-item.on { color: var(--accent); }

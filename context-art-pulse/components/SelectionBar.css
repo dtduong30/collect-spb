@@ -4,7 +4,7 @@
   box-shadow: 0 -12px 32px rgba(0, 0, 0, .35); animation: sb-up 200ms cubic-bezier(.2, .9, .3, 1); }
 .sb-head { display: flex; align-items: center; justify-content: space-between; }
 .sb-count { font: 700 22px/1 var(--mono); color: var(--accent); font-variant-numeric: tabular-nums; }
-.sb-x { min-width: 36px; height: 36px; font-size: 22px; }
+.sb-x { min-width: 44px; height: 44px; font-size: 22px; }
 .sb-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 @keyframes sb-up { from { transform: translateY(100%); } }
 @media (min-width: 900px) { .sb-bar { left: 210px; } }

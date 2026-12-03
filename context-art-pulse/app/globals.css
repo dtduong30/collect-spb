@@ -35,7 +35,7 @@ h1, h2 { margin: 0; }
 .icon { min-width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 10px; color: var(--dim); font-size: 13px; letter-spacing: .06em;
   transition: transform var(--t) var(--spring), color var(--t); }
 .icon:active { transform: scale(.9); }
-.icon.round { min-width: 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--text); }
+.icon.round { min-width: 44px; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--text); }
 .icon.round:hover { border-color: var(--dim); }
 .icon.plus { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .icon.plus svg { stroke-width: 2.4; }
@@ -166,10 +166,39 @@ h1, h2 { margin: 0; }
   transition: transform 140ms var(--spring), background 140ms; }
 .key:active { transform: scale(.9); background: var(--panel); }
 .key.go { border-color: var(--accent); color: var(--accent); }
+.pin-link { min-height: 44px; padding: 0 12px; color: var(--dim); font: 500 14px/1 var(--sans); }
+.pin-link:hover { color: var(--text); }
+.pin-forgot { display: grid; gap: 14px; width: min(260px, 100%); }
+.pin-forgot input, .pin-go { min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font: 500 16px/1 var(--sans); }
+.pin-forgot input { padding: 0 14px; outline: none; }
+.pin-forgot input:focus { border-color: var(--accent); }
+.pin-go { border-color: var(--accent); color: var(--accent); }
+.pin-go:disabled { opacity: .5; }
+.pin-err { margin: 0; color: var(--accent); font: 12px/1.4 var(--mono); }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 @keyframes fadein { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-.home-more { display: flex; gap: 8px; flex-wrap: wrap; margin-block-end: 20px; }
+.home-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-block-end: 24px; }
+.home-more .chip { justify-content: center; min-height: 40px; }
+
+/* Memory Lane block */
+.home .memory { margin-block-end: 20px; display: flex; flex-direction: column; gap: 6px; }
+.home .memory .label { font: 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--dim); }
+.home .memory .rows { display: flex; flex-direction: column; }
+.home .memory .t { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .memory .n { font: 12px/1 var(--mono); color: var(--dim); white-space: nowrap; }
+/* 🎲 tonight's pick */
+.dice-card { display: flex; align-items: center; gap: 14px; width: 100%; margin-block-end: 12px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line)); background: color-mix(in oklab, var(--accent) 8%, var(--panel));
+  transition: background var(--t), transform var(--t); }
+.dice-card:hover { background: color-mix(in oklab, var(--accent) 14%, var(--panel)); }
+.dice-card:active { transform: scale(.98); }
+.dice-ico { font-size: 26px; line-height: 1; }
+.dice-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dice-txt b { font-size: 16px; font-weight: 600; color: var(--accent); }
+.dice-txt small { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dice-go { font-size: 24px; line-height: 1; color: var(--accent); }
+

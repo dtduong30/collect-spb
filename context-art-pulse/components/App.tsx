@@ -4,7 +4,8 @@ import { checkIdle, getSnapshot, lock, subscribe, touch, visible } from '@/lib/m
 import { counts, filmHosts, recent, peopleList } from '@/lib/views';
 import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/actions';
 import { commandList, exportJson, postLinkChecks } from '@/lib/commands';
-import { diaryCsv } from '@/lib/stats';
+import { diaryCsv, localDay } from '@/lib/stats';
+import { onThisDay, staleLater, weightedPick } from '@/lib/discover';
 import type { FilterQuery } from '@/lib/types';
 import { pendingChanges, resetAndPull, startSyncTriggers } from '@/lib/sync-client';
 import { fromHash, listOfRoute, toHash, type ListWhich, type Route } from '@/lib/route';
@@ -120,12 +121,19 @@ export default function App() {
     try { await resetAndPull(); } catch { /* offline: the next sync retries from cursor 0 */ }
     setReloading(false);
   };
+  // 🎲 Tối nay xem gì: weighted pick over the visible Sẽ xem items
+  const onDice = () => {
+    const pick = store && weightedPick(store.items.filter((it) => it.kind === 'watch' && it.status === 'later' && !it.archived && visible(it)));
+    if (pick) openItem(pick.id);
+  };
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   const view = useMemo(() => {
     if (!store) return null;
     const filters = store.filters.filter((f) => mode.unlocked || !f.private);
-    return { filters, counts: counts(store, visible), recent: recent(store, visible, 8) };
+    const today = localDay(new Date().toISOString());
+    const memory = { onThisDay: onThisDay(store, visible, today), stale: staleLater(store, visible, today) };
+    return { filters, counts: counts(store, visible), recent: recent(store, visible, 8), memory };
   }, [store, mode]);
   const which = listOfRoute(route);
   const selectedId = route.view === 'item' || route.view === 'person' ? route.id : undefined;
@@ -196,7 +204,7 @@ export default function App() {
         reloading={reloading} onReload={onReload} />
       <Home counts={view.counts} filters={view.filters} recent={view.recent} unlocked={mode.unlocked}
         onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock}
-        reloading={reloading} onReload={onReload} />
+        reloading={reloading} onReload={onReload} memory={view.memory} onDice={onDice} />
       <section className="list" key={'l' + toHash({ view: 'list', which })}>
         <header className="bar">
           <h2 className="label">{listName(which)}</h2>
@@ -205,7 +213,7 @@ export default function App() {
       </section>
       <section className="detail" key={'d' + (selectedId ?? '')}>
         <header className="bar" />
-        {!itemHidden && route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onDeleted={() => history.back()} />}
+        {!itemHidden && route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onItem={openItem} onDeleted={() => history.back()} />}
         {!personHidden && route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
       </section>
       {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
