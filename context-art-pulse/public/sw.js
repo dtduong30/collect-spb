@@ -25,8 +25,23 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return; // never cache the API
+  if (req.mode === 'navigate' && url.pathname === '/') {
+    // The app shell: cached copy first so a slow network never holds the page (the edge can take seconds),
+    // refreshed in the background. A logged-out refresh (redirect to /login) is never cached; the page's
+    // first sync gets 401 and goes to /login itself.
+    e.respondWith((async () => {
+      const cached = await caches.match('/');
+      const net = fetch(req).then((res) => {
+        const copy = res.clone(); caches.open(CACHE).then((c) => cacheShell(c, copy));
+        return res;
+      });
+      if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+      return net.catch(() => Response.error());
+    })());
+    return;
+  }
   if (req.mode === 'navigate') {
-    // Network first. Whatever the server answers (a redirect to /login included) passes through; offline → cached shell.
+    // Other pages (/login): network first. Whatever the server answers passes through; offline → cached shell.
     e.respondWith(fetch(req).then((res) => {
       if (url.pathname === '/') { const copy = res.clone(); caches.open(CACHE).then((c) => cacheShell(c, copy)); }
       return res;
