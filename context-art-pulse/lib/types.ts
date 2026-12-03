@@ -2,7 +2,7 @@
 import type { Table } from './db';
 
 export type Kind = 'watch' | 'site' | 'note';
-export type Format = 'film' | 'series' | 'clip' | 'folder';
+export type Format = 'film' | 'series' | 'clip' | 'folder' | 'playlist';
 export type WatchStatus = 'later' | 'watching' | 'done';
 export type LinkState = 'alive' | 'dead' | 'unknown';
 export type Source = { origin: string; group: string; raw: string; pos?: number };

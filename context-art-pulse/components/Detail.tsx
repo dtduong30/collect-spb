@@ -13,7 +13,7 @@ import TagInput from './TagInput';
 import PersonInput from './PersonInput';
 import { GROUPS, groupOf } from '@/lib/tagGroup';
 
-const FORMAT_NAME = { film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', folder: 'Thư mục' } as const;
+const FORMAT_NAME = { film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' } as const;
 const FORMATS = Object.keys(FORMAT_NAME) as (keyof typeof FORMAT_NAME)[];
 import './Detail.css';
 

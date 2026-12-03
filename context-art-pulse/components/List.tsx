@@ -21,8 +21,8 @@ type Props = {
   onToggle?(id: string): void;
 };
 
-const FORMATS: (Format | 'all')[] = ['all', 'film', 'series', 'clip', 'folder'];
-const FORMAT_NAME: Record<Format | 'all', string> = { all: 'Tất cả', film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', folder: 'Thư mục' };
+const FORMATS: (Format | 'all')[] = ['all', 'film', 'series', 'clip', 'playlist', 'folder'];
+const FORMAT_NAME: Record<Format | 'all', string> = { all: 'Tất cả', film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' };
 
 export default function List({ store, which, selectedId, onOpen, selected, onToggle }: Props) {
   const press = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean }>({});

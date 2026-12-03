@@ -35,9 +35,20 @@ export const PROFILE_HOSTS = /(?:^|\.)(?:onlyfans\.com|fansly\.com|x\.com|twitte
 /** Shared with Task 10: folder hosts → folder, known film hosts → film, otherwise clip; null → clip. */
 export function inferFormat(url: string | null, filmHosts: Set<string>): Format {
   if (!url) return 'clip';
+  if (isPlaylist(url)) return 'playlist';
   if (siteOf(url).folder) return 'folder';
   if (filmHosts.has(host(url))) return 'film';
   return 'clip';
+}
+
+/** A list of videos: YouTube playlist pages or a video opened inside a list (&list=), Spotify playlists. */
+export function isPlaylist(url: string): boolean {
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  const h = u.hostname.replace(/^(www|m|music)\./, '');
+  if (h === 'youtube.com') return u.pathname === '/playlist' || u.searchParams.has('list');
+  if (h === 'youtu.be') return u.searchParams.has('list');
+  return h === 'open.spotify.com' && u.pathname.startsWith('/playlist/');
 }
 
 // folder hosts get a fixed site; every other host collapses mirrors by label (porn93.cc = porn93.vip, missav123 = missav)

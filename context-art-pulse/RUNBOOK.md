@@ -181,3 +181,16 @@ select tgrelid::regclass as t, tgname from pg_trigger where tgname like 'ap\_%' 
   It lists 10 rows: `ap_soft_delete` and `ap_touch` on items, people, saved_filters, tags, watch_logs.
 - **Then:** after a hand edit, open the app (or ⌘K → Tải lại từ server) and the change shows.
 
+
+## 5. Migration 013: Playlist format (2026-12-03)
+- **Explain:** adds `playlist` to the allowed `items.format` values (YouTube/Spotify playlists).
+  - **Run it on production before deploying** the code that uses it. Otherwise the server rejects playlist rows.
+  - Same commands as §4, from `context-art-pulse/`. The dry-run must list only `013_playlist.sql`.
+```zsh
+source ~/.nvm/nvm.sh
+read -rs 'U?DATABASE_URL: ' && export DATABASE_URL=$U && unset U
+npx tsx scripts/migrate.ts            # dry-run: 013_playlist.sql
+npx tsx scripts/migrate.ts --apply
+unset DATABASE_URL
+```
+- **Verify** (Neon SQL editor): `select pg_get_constraintdef(oid) from pg_constraint where conname = 'items_format_check';` shows `'playlist'` in the list.
