@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
 import { titleOf, shownRating, siteAction } from '@/lib/views';
-import { addTag, editItem, markWatched, setRating, removeTag } from '@/lib/actions';
+import { addTag, editItem, markWatched, setRating, removeTag, setPrivate } from '@/lib/actions';
+import { useMode } from '@/lib/mode';
+import { LockIcon, UnlockIcon } from './Icons';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
 import { editLog, deleteLog } from '@/lib/logs';
 import Stars from './Stars';
@@ -21,6 +23,7 @@ const googleUrl = (title: string) => 'https://www.google.com/search?q=' + encode
 
 export default function Detail({ store, id, onPerson, onDeleted }: Props) {
   const item = useMemo(() => store.items.find((i) => i.id === id), [store, id]);
+  const { unlocked } = useMode();
   const btnRef = useRef<HTMLElement | null>(null);
   const siteBtnRef = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState(false);
@@ -94,6 +97,11 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
     setEditing(false);
   };
 
+  // 🔒 on/off for this item; only an unlocked session sees it (locked, private items are not shown at all)
+  const lockToggle = unlocked && (
+    <button type="button" className={'icon round dt-lock' + (item.private ? ' on' : '')} aria-pressed={item.private} aria-label="🔒"
+      onClick={() => void setPrivate([item.id], !item.private)}>{item.private ? <LockIcon size={18} /> : <UnlockIcon size={18} />}</button>
+  );
   const titleRow = editing ? (
     <div className="dt-head">
       <input
@@ -109,6 +117,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
   ) : (
     <div className="dt-head">
       <h1 className="dt-title" onClick={() => { setTitleVal(item.title); setEditing(true); }}>{titleOf(item)}</h1>
+      {lockToggle}
     </div>
   );
 
@@ -249,6 +258,7 @@ export default function Detail({ store, id, onPerson, onDeleted }: Props) {
         <input ref={noteTitleRef} className="dt-title-input" defaultValue={item.title} aria-label="Tên"
           onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== item.title) void editItem(item.id, { title: t }); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.nextElementSibling as HTMLElement | null)?.focus(); } }} />
+        {lockToggle}
         <ItemMenu item={item} onDeleted={onDeleted} />
       </div>
       <textarea ref={noteBodyRef} className="dt-full-note" defaultValue={item.note} aria-label="Note"

@@ -1,6 +1,8 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addEntry } from '@/lib/actions';
+import { useMode } from '@/lib/mode';
+import { LockIcon, UnlockIcon } from './Icons';
 import { db } from '@/lib/local';
 import type { SakugaButton, SakugaInput } from './sakuga.d';
 import './Add.css';
@@ -26,14 +28,18 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
   const save = useRef<SakugaButton>(null);
   const tabs = useRef<Tabs>(null);
   const kind = useRef(0);
+  const { unlocked } = useMode();
+  // whether the next save is 🔒: preset from the scope each time the sheet opens, the toggle flips it
+  const [priv, setPriv] = useState(isPrivate);
   // the latest props for listeners attached once
-  const latest = useRef({ isPrivate, filmHosts, onSaved, onClose });
-  latest.current = { isPrivate, filmHosts, onSaved, onClose };
+  const latest = useRef({ isPrivate: priv, filmHosts, onSaved, onClose });
+  latest.current = { isPrivate: unlocked && priv, filmHosts, onSaved, onClose };
 
   useEffect(() => {
     const d = dialog.current;
     if (!d) return;
     if (open && !d.open) {
+      setPriv(isPrivate);
       d.showModal();
       db.meta.get('addKind').then((row) => {
         const i = KINDS.indexOf(row?.value as (typeof KINDS)[number]);
@@ -94,7 +100,11 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
         </sakuga-tabs>
         <sakuga-input ref={input} label="Tên hoặc link" placeholder="Tên hoặc link" />
         <div className="add-actions">
-          <button type="button" className="pill" onClick={() => dialog.current?.close()}>Huỷ</button>
+          {unlocked && (
+            <button type="button" className={'icon round add-lock' + (priv ? ' on' : '')} aria-pressed={priv} aria-label="🔒"
+              onClick={() => setPriv((v) => !v)}>{priv ? <LockIcon size={18} /> : <UnlockIcon size={18} />}</button>
+          )}
+          <button type="button" className="add-cancel" onClick={() => dialog.current?.close()}>Huỷ</button>
           <sakuga-button ref={save} class="add-save">Lưu</sakuga-button>
         </div>
       </div>

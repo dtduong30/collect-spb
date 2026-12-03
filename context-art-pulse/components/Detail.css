@@ -1,5 +1,8 @@
 .dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 16px 120px; max-width: 760px; }
-.dt-head { padding: 0 16px; }
+.dt-head { display: flex; align-items: flex-start; gap: 12px; padding: 0 16px; }
+.dt-head .dt-title { flex: 1; min-width: 0; }
+.dt-lock { flex: none; margin-block-start: 2px; color: var(--dim); }
+.dt-lock.on { color: var(--accent); border-color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); }
 .dt-title { cursor: text; font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
 .dt-title-input { font: inherit; font-size: 30px; font-weight: 700; letter-spacing: -.02em; width: 100%; border: 0; background: transparent; color: inherit; outline: 0; padding: 0; }
 

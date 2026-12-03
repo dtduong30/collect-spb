@@ -172,4 +172,4 @@ h1, h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-.home-more { display: flex; gap: 8px; flex-wrap: wrap; }
+.home-more { display: flex; gap: 8px; flex-wrap: wrap; margin-block-end: 20px; }

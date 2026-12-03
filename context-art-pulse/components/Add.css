@@ -9,7 +9,11 @@
 .add-body sakuga-tabs { justify-self: start; max-width: 100%; }
 .add-body sakuga-input { display: block; --sk-input-width: 100%; }
 .add-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
-.add-actions .pill { min-height: 42px; padding: 0 18px; }
+.add-cancel { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; color: var(--text);
+  font: 500 15px/1 var(--sans); transition: border-color var(--t), color var(--t); }
+@media (hover: hover) { .add-cancel:hover { border-color: var(--dim); } }
+.add-lock { width: 44px; min-width: 44px; height: 44px; margin-inline-end: auto; color: var(--dim); }
+.add-lock.on { color: var(--accent); border-color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); }
 .add-save { --sk-card: var(--accent); --sk-ink: var(--on-accent); --sk-sh: 4px 5px 0 #7a3d00; }
 @keyframes add-in { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 
