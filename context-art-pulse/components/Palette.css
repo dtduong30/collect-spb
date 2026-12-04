@@ -89,9 +89,23 @@
     top: 0;
     left: 0;
     width: 100%;
+    max-width: none;
     height: 100vh;
     max-height: none;
     border-radius: 0;
     transform: none;
+    padding-top: env(safe-area-inset-top);
   }
+  .palette-results { max-height: none; }
+  /* Lệnh: bottom sheet, thumb reach, no keyboard */
+  .palette-dlg.cmds {
+    top: auto;
+    bottom: 0;
+    height: auto;
+    max-height: 80vh;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 0 env(safe-area-inset-bottom);
+  }
+  .palette-dlg.cmds .palette-results { max-height: calc(80vh - 70px); }
+  .palette-row { min-height: 48px; }
 }

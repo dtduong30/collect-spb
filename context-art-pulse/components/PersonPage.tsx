@@ -1,19 +1,25 @@
 'use client';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
 import { personItems, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { editPerson } from '@/lib/actions';
+import { linkLabel, normLink } from '@/lib/parse';
+import type { Item } from '@/lib/types';
+import CopyButton from './CopyButton';
+import './Detail.css';
 import './PersonPage.css';
 
 type Props = { store: Store; id: string; onOpen(itemId: string): void };
 
-/** Person detail: name, aliases/links/note, their items under SẼ XEM / ĐÃ XEM groups. */
+/** Person page, laid out like an item's Detail: name + counts, Link (add/remove), Note, then SẼ XEM / ĐÃ XEM rows. */
 export default function PersonPage({ store, id, onOpen }: Props) {
   const person = store.people.get(id);
   const mode = useMode();
   const { later, done } = useMemo(() => personItems(store, visible, id), [store, id, mode]);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [bad, setBad] = useState(false);
 
   // sync a pulled note while the field is idle; never touch it mid-typing
   useEffect(() => {
@@ -24,53 +30,67 @@ export default function PersonPage({ store, id, onOpen }: Props) {
 
   if (!person) return <div className="pp" />;
 
+  const addLink = (raw: string) => {
+    if (!raw.trim()) { setAdding(false); setBad(false); return; }
+    const url = normLink(raw);
+    if (!url) { setBad(true); return; }
+    if (!person.links.includes(url)) void editPerson(person.id, { links: [...person.links, url] });
+    setAdding(false); setBad(false);
+  };
+  const removeLink = (url: string) => void editPerson(person.id, { links: person.links.filter((l) => l !== url) });
+
+  const group = (name: string, items: Item[]) => items.length > 0 && (
+    <div className="pp-group">
+      <span className="label pp-group-label">{name} · {items.length}</span>
+      <div className="rows">
+        {items.map((it) => (
+          <button key={it.id} type="button" className="row" onClick={() => onOpen(it.id)}>
+            <span className="t">{titleOf(it)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div className="pp">
       <div className="pp-head">
         <h1 className="pp-title">{person.name}</h1>
-        {person.aliases.length > 0 && (
-          <div className="pp-pills">
-            {person.aliases.map((a) => (
-              <span key={a} className="pill pp-pill"><span className="label">{a}</span></span>
-            ))}
-          </div>
-        )}
-        {person.links.length > 0 && (
-          <div className="pp-pills">
-            {person.links.map((l) => (
-              <a key={l} className="pill pp-pill" href={l} target="_blank" rel="noopener noreferrer"><span className="label">{l}</span></a>
-            ))}
-          </div>
-        )}
+        <p className="pp-sub">
+          {later.length} sẽ xem · {done.length} đã xem
+          {person.aliases.length > 0 && <> · còn gọi là {person.aliases.join(', ')}</>}
+        </p>
       </div>
-      <div className="pp-note-wrap">
-        <textarea ref={noteRef} className="pp-note" defaultValue={person.note}
+      <div className="dt-section">
+        <span className="label">Link</span>
+        <div className="pp-links">
+          {person.links.map((l) => (
+            <span key={l} className="pp-link">
+              <a href={l} target="_blank" rel="noopener noreferrer" title={l}>{linkLabel(l)}<span aria-hidden="true"> ↗</span></a>
+              <CopyButton text={l} />
+              <button type="button" className="dt-pill-x" aria-label={'Xoá link ' + linkLabel(l)} onClick={() => removeLink(l)}>×</button>
+            </span>
+          ))}
+          {adding ? (
+            <form className="pp-link-form" onSubmit={(e) => { e.preventDefault(); addLink(new FormData(e.currentTarget).get('u') as string); }}>
+              <input name="u" className={'dt-field pp-link-input' + (bad ? ' bad' : '')} type="url" inputMode="url" autoComplete="off" autoFocus
+                placeholder="Dán link" aria-label="Link mới" aria-invalid={bad}
+                onChange={() => setBad(false)}
+                onBlur={(e) => addLink(e.currentTarget.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAdding(false); setBad(false); } }} />
+            </form>
+          ) : (
+            <button type="button" className="chip dt-add" aria-label="Thêm link" onClick={() => setAdding(true)}>+</button>
+          )}
+        </div>
+      </div>
+      <div className="dt-section">
+        <span className="label">Note</span>
+        <textarea ref={noteRef} className="dt-note pp-note" defaultValue={person.note} aria-label="Note" placeholder="Thêm ghi chú"
           onBlur={(e) => { if (e.target.value !== person.note) void editPerson(person.id, { note: e.target.value }); }} />
       </div>
-      {later.length > 0 && (
-        <div className="pp-group">
-          <span className="label pp-group-label">SẼ XEM</span>
-          <div className="rows">
-            {later.map((it) => (
-              <button key={it.id} type="button" className="row" onClick={() => onOpen(it.id)}>
-                <span className="t">{titleOf(it)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {done.length > 0 && (
-        <div className="pp-group">
-          <span className="label pp-group-label">ĐÃ XEM</span>
-          <div className="rows">
-            {done.map((it) => (
-              <button key={it.id} type="button" className="row" onClick={() => onOpen(it.id)}>
-                <span className="t">{titleOf(it)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {group('SẼ XEM', later)}
+      {group('ĐÃ XEM', done)}
     </div>
   );
 }

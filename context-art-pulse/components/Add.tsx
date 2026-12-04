@@ -13,6 +13,8 @@ type Props = {
   onSaved: (id: string, existed: boolean, kind: (typeof KINDS)[number]) => void;
   isPrivate: boolean;
   filmHosts: Set<string>;
+  /** tab to open on (from the list the + was pressed in); else the last used tab */
+  startKind?: (typeof KINDS)[number];
 };
 
 const KINDS = ['watch', 'site', 'person', 'note'] as const;
@@ -22,7 +24,7 @@ type Tabs = HTMLElement & { selected: number };
  * Thêm (spec §6.4). The native <dialog> is the single source of truth: every way out (Huỷ, backdrop, Esc, ⌘Enter)
  * calls dialog.close(), and its `close` event tells the parent. Enter saves and keeps the sheet open for the next entry.
  */
-export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Props) {
+export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, startKind }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<SakugaInput>(null);
   const save = useRef<SakugaButton>(null);
@@ -42,7 +44,7 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
       setPriv(isPrivate);
       d.showModal();
       db.meta.get('addKind').then((row) => {
-        const i = KINDS.indexOf(row?.value as (typeof KINDS)[number]);
+        const i = KINDS.indexOf(startKind ?? (row?.value as (typeof KINDS)[number]));
         kind.current = i < 0 ? 0 : i;
         if (tabs.current) tabs.current.selected = kind.current;
       });

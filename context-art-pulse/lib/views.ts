@@ -53,6 +53,14 @@ export function titleOf(it: Item): string {
   return (slugLike || equalsLastSeg) && it.fetchedTitle ? it.fetchedTitle : it.title;
 }
 
+/** List search box: title, tag names or people names contain the query (accent-folded). */
+export function matchesText(it: Item, q: string, s: Store): boolean {
+  const n = fold(q.trim());
+  if (!n) return true;
+  const names = [titleOf(it), ...it.tags.map((t) => s.tags.get(t)?.name ?? t), ...it.people.map((p) => s.people.get(p)?.name ?? '')];
+  return names.some((x) => fold(x).includes(n));
+}
+
 // --- shownRating ---
 
 export function shownRating(it: Item, logs: WatchLog[]): number | null {

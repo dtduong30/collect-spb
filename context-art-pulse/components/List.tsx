@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Store, Which } from '@/lib/views';
-import { listOf, shownRating, titleOf } from '@/lib/views';
+import { listOf, matchesText, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
 import { weightedPick } from '@/lib/discover';
@@ -19,12 +19,14 @@ type Props = {
   /** multi-select: ⌘/Ctrl/Shift-click on desktop, long-press on touch; once something is selected, taps toggle */
   selected?: Set<string>;
   onToggle?(id: string): void;
+  /** Chọn mode (phone): a tap toggles instead of opening */
+  selecting?: boolean;
 };
 
 const FORMATS: (Format | 'all')[] = ['all', 'film', 'series', 'clip', 'playlist', 'folder'];
 const FORMAT_NAME: Record<Format | 'all', string> = { all: 'Tất cả', film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' };
 
-export default function List({ store, which, selectedId, onOpen, selected, onToggle }: Props) {
+export default function List({ store, which, selectedId, onOpen, selected, onToggle, selecting }: Props) {
   const press = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean }>({});
   const startPress = (id: string) => {
     if (!onToggle) return;
@@ -34,7 +36,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
   const endPress = () => clearTimeout(press.current.t);
   const click = (e: React.MouseEvent, id: string) => {
     if (press.current.fired) { press.current.fired = false; return; } // the long-press already toggled
-    if (onToggle && (e.metaKey || e.ctrlKey || e.shiftKey || (selected && selected.size > 0))) onToggle(id);
+    if (onToggle && (selecting || e.metaKey || e.ctrlKey || e.shiftKey || (selected && selected.size > 0))) onToggle(id);
     else onOpen(id);
   };
   const [q, setQ] = useState('');
@@ -55,9 +57,7 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
   const rows = useMemo(() => {
     const base = listOf(store, visible, which as Which);
     return base.filter((it) => {
-      if (q.trim()) {
-        if (!fold(titleOf(it)).includes(fold(q.trim()))) return false;
-      }
+      if (!matchesText(it, q, store)) return false;
       if (selFormat && it.format !== selFormat) return false;
       if (selTags.length && !selTags.every((t) => it.tags.includes(t))) return false;
       return true;

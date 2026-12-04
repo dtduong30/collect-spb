@@ -12,4 +12,5 @@
 
 @media (prefers-reduced-motion: reduce) { .dia .row { transition: none; } }
 /* rows run edge to edge; everything else keeps the shared 20px gutter */
-.dia > :not(.rows):not(.dia-group), .dia .label { padding-inline: 20px; }
+.dia > :not(.rows):not(.dia-group):not(.lst-top), .dia .label { padding-inline: 20px; }
+.dia-none { color: var(--dim); font-size: 14px; }

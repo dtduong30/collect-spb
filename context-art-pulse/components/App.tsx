@@ -19,6 +19,10 @@ import Diary from './Diary';
 import Sites from './Sites';
 import People from './People';
 import Detail from './Detail';
+import ItemMenu from './ItemMenu';
+import ListBar from './ListBar';
+import { BackIcon, PlusIcon, SearchIcon } from './Icons';
+import { pushRecent } from '@/lib/recent';
 import PersonPage from './PersonPage';
 import Review from './Review';
 import Add from './Add';
@@ -29,6 +33,7 @@ import UndoToast from './UndoToast';
 import Trash from './Trash';
 import Stats from './Stats';
 
+type AddKind = 'watch' | 'site' | 'person' | 'note';
 const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
 /**
@@ -41,7 +46,9 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => fromHash(location.hash));
   const [pin, setPin] = useState<null | 'enter' | 'change'>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [addKind, setAddKind] = useState<AddKind | undefined>();
+  const [palette, setPalette] = useState<null | 'search' | 'commands'>(null);
+  const [selecting, setSelecting] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [tagFor, setTagFor] = useState<string[] | null>(null);
@@ -53,13 +60,18 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen((o) => !o); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault(); // ⌘K Tìm, ⌘⇧K Lệnh (GitHub's pair); the same combo again closes it
+        const want = e.shiftKey ? 'commands' : 'search';
+        setPalette((p) => (p === want ? null : want));
+      }
       else if (e.key === 'Escape' && picked.size) setPicked(new Set());
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [picked]);
-  useEffect(() => { setPicked(new Set()); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
+  useEffect(() => { setPicked(new Set()); setSelecting(false); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
+  useEffect(() => { if (route.view === 'item') pushRecent(route.id); }, [route.view === 'item' ? route.id : '']);
   useEffect(() => startSyncTriggers(), []);
   // iPhone: swipe right from the left edge goes back (no back buttons). The page follows the finger.
   useEffect(() => {
@@ -110,7 +122,19 @@ export default function App() {
     setPicked(new Set());
   }, [mode.unlocked, mode.scope]);
 
-  const go = (r: Route) => { location.hash = toHash(r); };
+  // Each history entry remembers how many steps back its ‹ button goes: a list goes up to Home, an item or
+  // person goes up to the list it was opened from (route.from), past any item → item hops in between.
+  // ponytail: a list opened from a detail counts from the detail, not Home; nothing on the phone does that today.
+  const go = (r: Route) => {
+    if (toHash(r) === (location.hash || '#/')) return;
+    const cur: number = history.state?.up ?? 0;
+    const inDetail = route.view === 'item' || route.view === 'person';
+    const up = r.view === 'home' ? 0 : r.view === 'list' ? (route.view === 'home' ? 1 : cur + 1) : inDetail ? cur + 1 : 1;
+    location.hash = toHash(r);
+    history.replaceState({ up }, '');
+  };
+  // ‹ button; a deep link has no history to walk back, so it swaps in the target instead
+  const goUp = (to: Route) => { const n = history.state?.up; if (n) history.go(-n); else location.replace(toHash(to)); };
   const openList = (w: ListWhich) => go({ view: 'list', which: w });
   const openItem = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
   const onLock = () => (mode.unlocked ? lock() : setPin('enter'));
@@ -142,13 +166,9 @@ export default function App() {
   const itemHidden = !!store && route.view === 'item' && (!item || !visible(item));
   const personHidden = !!store && route.view === 'person' && !!selectedId
     && !peopleList(store, visible).some((p) => p.person.id === selectedId);
-  // Navigate back on mobile when routed item/person becomes hidden
-  useEffect(() => {
-    if ((itemHidden || personHidden) && innerWidth < 900) {
-      const r = route as any;
-      if (r.from) go(r.from);
-    }
-  }, [itemHidden, personHidden]);
+  // Locking (or the 5-minute idle lock) while a 🔒 item/person is open keeps the page and asks for the PIN instead of
+  // jumping to a list that may now be empty; unlocking shows it again.
+  const lockedHere = (itemHidden && !!item && !item.deletedAt || personHidden && !!selectedId && !!store?.people.get(selectedId)) && !mode.unlocked;
   const openPerson = (id: string) => go({ view: 'person', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
   const dataView = route.view === 'home' ? 'home' : route.view === 'list' ? 'list' : 'detail';
   const targets = useMemo(
@@ -157,7 +177,7 @@ export default function App() {
   );
   // ponytail: the saved-filter name still uses the native prompt; TagInput-style field if it feels wrong
   const commands = useMemo(() => !store ? [] : commandList({
-    open: go, addOpen: () => setAddOpen(true), lock, reload: () => { void onReload(); },
+    open: go, addOpen: () => { setAddKind(undefined); setAddOpen(true); }, unlocked: mode.unlocked, lock: onLock, reload: () => { void onReload(); },
     checkLinks: (ids) => postLinkChecks(ids, () => {}),
     pin: () => setPin(mode.unlocked ? 'change' : 'enter'),
     exportData: async () => {
@@ -194,38 +214,70 @@ export default function App() {
     : which === 'stats' ? <Stats store={store} onOpen={openItem} />
     : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
     : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={openItem}
-        selected={picked} onToggle={toggle} />;
+        selected={picked} onToggle={toggle} selecting={selecting} />;
+  const shown = typeof which === 'string' ? (view.counts as unknown as Record<string, number>)[which] : view.counts.filters[which.filter];
+  const emptyHere = shown === 0 && which !== 'review';
+  const canSelect = typeof which !== 'string' || which === 'later' || which === 'watching' || which === 'note';
+  const addHere = (w: ListWhich) => { setAddKind(w === 'site' || w === 'note' || w === 'person' ? w : 'watch'); setAddOpen(true); };
+  const addAny = () => { setAddKind(undefined); setAddOpen(true); };
+  const search = () => setPalette('search');
 
   return (
     <div className={'app' + (which === 'review' || which === 'stats' ? ' wide' : '')} data-view={dataView}>
       <RegisterSW />
       <Sidebar counts={view.counts} filters={view.filters} active={which} unlocked={mode.unlocked}
-        onOpen={openList} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock}
+        onOpen={openList} onAdd={addAny} onPalette={search} onCommands={() => setPalette('commands')} onLock={onLock}
         reloading={reloading} onReload={onReload} />
       <Home counts={view.counts} filters={view.filters} recent={view.recent} unlocked={mode.unlocked}
-        onOpen={openList} onItem={openItem} onAdd={() => setAddOpen(true)} onPalette={() => setPaletteOpen(true)} onLock={onLock}
-        reloading={reloading} onReload={onReload} memory={view.memory} onDice={onDice} />
+        onOpen={openList} onItem={openItem} onAdd={addAny} onPalette={search} onCommands={() => setPalette('commands')} onLock={onLock}
+        memory={view.memory} onDice={onDice} />
       <section className="list" key={'l' + toHash({ view: 'list', which })}>
-        <header className="bar">
-          <h2 className="label">{listName(which)}</h2>
-        </header>
+        <ListBar title={listName(which)} onBack={() => goUp({ view: 'home' })} onSearch={search} onAdd={() => addHere(which)}
+          selecting={selecting} onSelect={canSelect ? () => { if (selecting) setPicked(new Set()); setSelecting(!selecting); } : undefined} />
         {middle}
+        {emptyHere && (
+          <div className="empty-state">
+            {mode.unlocked ? <p>Chưa có gì ở đây.</p> : <>
+              <p>Không thấy gì khi đang khoá.</p>
+              <button type="button" className="pill" onClick={() => setPin('enter')}>🔒 Mở khoá</button>
+            </>}
+          </div>
+        )}
       </section>
       <section className="detail" key={'d' + (selectedId ?? '')}>
-        <header className="bar" />
-        {!itemHidden && route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onItem={openItem} onDeleted={() => history.back()} />}
+        <header className="bar">
+          {(route.view === 'item' || route.view === 'person') && (
+            <button type="button" className="nav-back" onClick={() => goUp(route.from)}>
+              <BackIcon size={22} />{route.from.view === 'home' ? 'Home' : listName(listOfRoute(route.from))}
+            </button>
+          )}
+          {(route.view === 'item' || route.view === 'person') && (
+            <span className="dt-tools">
+              <button type="button" className="icon hb" onClick={search} aria-label="Tìm kiếm"><SearchIcon size={22} /></button>
+              <button type="button" className="icon hb accent" onClick={() => addHere(which)} aria-label="Thêm mục"><PlusIcon size={22} /></button>
+            </span>
+          )}
+          {!itemHidden && route.view === 'item' && item && <ItemMenu item={item} onDeleted={() => goUp(route.from)} />}
+        </header>
+        {!itemHidden && route.view === 'item' && <Detail store={store} id={route.id} onPerson={openPerson} onItem={openItem} />}
         {!personHidden && route.view === 'person' && <PersonPage store={store} id={route.id} onOpen={openItem} />}
+        {lockedHere && (
+          <div className="empty-state locked">
+            <p>🔒 Đang khoá</p>
+            <button type="button" className="pill" onClick={() => setPin('enter')}>Mở khoá</button>
+          </div>
+        )}
       </section>
       {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
-      <Add open={addOpen} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={filmHosts(store)}
+      <Add open={addOpen} startKind={addKind} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={filmHosts(store)}
         onSaved={(id, existed, kind) => {
           if (kind === 'person') { if (existed) openPerson(id); }
           else if (kind === 'note') { setAddOpen(false); openItem(id); }
           else { if (existed) openItem(id); }
         }} />
-      <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} store={store} selection={targets}
+      <Palette open={!!palette} mode={palette ?? 'search'} onMode={setPalette} onClose={() => setPalette(null)} store={store} selection={targets}
         openItem={openItem} openPerson={openPerson} commands={commands} />
-      {picked.size > 0 && <SelectionBar ids={[...picked]} store={store} onClear={() => setPicked(new Set())} />}
+      {picked.size > 0 && <SelectionBar ids={[...picked]} store={store} onClear={() => { setPicked(new Set()); setSelecting(false); }} />}
       {tagFor && (
         <div className="scrim" onClick={() => setTagFor(null)}>
           <div className="tagsheet" onClick={(e) => e.stopPropagation()}>

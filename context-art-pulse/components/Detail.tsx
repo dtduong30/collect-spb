@@ -8,7 +8,7 @@ import { LockIcon, UnlockIcon } from './Icons';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
 import { editLog, deleteLog } from '@/lib/logs';
 import Stars from './Stars';
-import ItemMenu from './ItemMenu';
+import CopyButton from './CopyButton';
 import TagInput from './TagInput';
 import PersonInput from './PersonInput';
 import { GROUPS, groupOf } from '@/lib/tagGroup';
@@ -22,13 +22,12 @@ type Props = {
   store: Store;
   id: string;
   onPerson(personId: string): void;
-  onDeleted(): void;
   onItem?(id: string): void;
 };
 
 const googleUrl = (title: string) => 'https://www.google.com/search?q=' + encodeURIComponent(title);
 
-export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props) {
+export default function Detail({ store, id, onPerson, onItem }: Props) {
   const item = useMemo(() => store.items.find((i) => i.id === id), [store, id]);
   const mode = useMode();
   const { unlocked } = mode;
@@ -176,8 +175,11 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
         </div>
         <div className="dt-row dt-field-row">
           <span className="label">Link</span>
-          <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
-            onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+          <div className="dt-link-field">
+            <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
+              onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+            {item.url && <CopyButton text={item.url} />}
+          </div>
         </div>
         <div className="dt-actions">
           <sakuga-button ref={(el) => { btnRef.current = el; }} class="dt-pri">
@@ -186,7 +188,6 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
           {item.url && item.linkState !== 'dead'
             ? <a className="pill dt-link" href={item.url} target="_blank" rel="noopener noreferrer">Mở link</a>
             : <a className="pill dt-link" href={googleUrl(titleOf(item))} target="_blank" rel="noopener noreferrer">Tìm Google</a>}
-          <ItemMenu item={item} onDeleted={onDeleted} />
         </div>
         {tagRow}
         <div className="dt-section">
@@ -252,8 +253,11 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
         </div>
         <div className="dt-row dt-field-row">
           <span className="label">Link</span>
-          <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
-            onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+          <div className="dt-link-field">
+            <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
+              onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+            {item.url && <CopyButton text={item.url} />}
+          </div>
         </div>
         <div className="dt-actions">
           <sakuga-button ref={(el) => { siteBtnRef.current = el; }} class="dt-pri" onClick={() => {
@@ -262,7 +266,6 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
           }}>
             {act.type === 'open' ? 'Mở' : 'Tìm'}
           </sakuga-button>
-          <ItemMenu item={item} onDeleted={onDeleted} />
         </div>
         {tagRow}
         <div className="dt-section">
@@ -283,7 +286,6 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
           onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== item.title) void editItem(item.id, { title: t }); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.nextElementSibling as HTMLElement | null)?.focus(); } }} />
         {lockToggle}
-        <ItemMenu item={item} onDeleted={onDeleted} />
       </div>
       <textarea ref={noteBodyRef} className="dt-full-note" defaultValue={item.note} aria-label="Note"
         onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />

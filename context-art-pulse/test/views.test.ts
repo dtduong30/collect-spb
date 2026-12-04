@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -383,5 +383,20 @@ describe('views.suggestPeople', () => {
       { ...base, id: 'p6', name: 'a g', aliases: [], mergedInto: 'p1', note: '', links: [], private: false },
     ];
     expect(suggestPeople('a b a c a d a e a f a g', people).map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+  });
+});
+describe('views.matchesText', () => {
+  const s = makeStore();
+  s.tags.set('t1', { id: 't1', name: 'Hài Hước' } as Tag);
+  s.people.set('p1', { id: 'p1', name: 'Trấn Thành' } as Person);
+  const bg = makeItem('i1', { title: 'Bố Già', tags: ['t1'], people: ['p1'] });
+  it('matches title, tag name and person name, accent-folded', () => {
+    expect(matchesText(bg, 'bo gia', s)).toBe(true);
+    expect(matchesText(bg, 'hai huoc', s)).toBe(true);
+    expect(matchesText(bg, 'tran', s)).toBe(true);
+    expect(matchesText(bg, 'xyz', s)).toBe(false);
+  });
+  it('blank query matches everything', () => {
+    expect(matchesText(bg, '  ', s)).toBe(true);
   });
 });

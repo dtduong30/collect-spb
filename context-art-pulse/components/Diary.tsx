@@ -1,9 +1,10 @@
 'use client';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
-import { diary, titleOf } from '@/lib/views';
+import { diary, matchesText, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import Stars from './Stars';
+import './List.css';
 import './Diary.css';
 
 type Props = { store: Store; selectedId?: string; onOpen(id: string): void };
@@ -17,12 +18,28 @@ export function monthLabel(month: string): string {
   return 'THÁNG ' + m + ' · ' + yr;
 }
 
-/** Đã xem diary: month groups, row = two-digit day · title · ↻ · stars. */
+/** Đã xem diary: search box, month groups, row = two-digit day · title · ↻ · stars. */
 export default function Diary({ store, selectedId, onOpen }: Props) {
   const mode = useMode();
-  const groups = useMemo(() => diary(store, visible), [store, mode]);
+  const [q, setQ] = useState('');
+  const inputRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const h = () => setQ((el as unknown as { value: string }).value);
+    el.addEventListener('input', h);
+    return () => el.removeEventListener('input', h);
+  }, []);
+  const all = useMemo(() => diary(store, visible), [store, mode]);
+  const groups = useMemo(
+    () => all.map((g) => ({ ...g, rows: g.rows.filter(({ item }) => matchesText(item, q, store)) })).filter((g) => g.rows.length),
+    [all, q, store],
+  );
   return (
     <div className="dia">
+      <div className="lst-top">
+        <sakuga-input ref={inputRef} class="lst-search" placeholder="Tìm" />
+      </div>
       {groups.map((g) => (
         <div key={g.month || 'earlier'} className="dia-group">
           <span className="label dia-month">{monthLabel(g.month)}</span>
@@ -49,6 +66,7 @@ export default function Diary({ store, selectedId, onOpen }: Props) {
           </div>
         </div>
       ))}
+      {q.trim() && !groups.length && <p className="dia-none">Không thấy.</p>}
     </div>
   );
 }

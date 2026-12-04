@@ -63,8 +63,10 @@ export function exportJson(store: Store): string {
 
 /** Built-in commands. Item commands act on `ids` (the selection, or the open item when nothing is selected). */
 export function commandList(ctx: {
+  unlocked: boolean;
   open: (r: Route) => void;
   addOpen: () => void;
+  /** the 🔒 button: locks when unlocked, opens the PIN pad when locked */
   lock: () => void;
   reload: () => void;
   checkLinks: (ids: string[]) => Promise<void>;
@@ -94,7 +96,7 @@ export function commandList(ctx: {
     { id: 'stats', label: 'Thống kê', terms: ['thong ke', 'stats'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'stats' }) },
     { id: 'trash', label: 'Đã xoá', terms: ['da xoa', 'thung rac', 'trash'], needs: 'none', run: () => ctx.open({ view: 'list', which: 'trash' }) },
     { id: 'reload', label: 'Tải lại từ server', terms: ['tai lai', 'reload', 'server'], needs: 'none', run: () => ctx.reload() },
-    { id: 'lock', label: 'Khoá', terms: ['khoa', 'lock'], needs: 'none', run: () => ctx.lock() },
+    { id: 'lock', label: ctx.unlocked ? 'Khoá' : 'Mở khoá', terms: ctx.unlocked ? ['khoa', 'lock'] : ['mo khoa', 'khoa', 'unlock', 'pin'], needs: 'none', run: () => ctx.lock() },
     { id: 'pin', label: 'Đổi PIN', terms: ['doi pin', 'pin'], needs: 'none', run: () => ctx.pin() },
     { id: 'export', label: 'Xuất', terms: ['xuat', 'export'], needs: 'none', run: () => ctx.exportData() },
     { id: 'export-csv', label: 'Xuất CSV', terms: ['xuat csv', 'csv'], needs: 'none', run: () => ctx.exportCsv() },

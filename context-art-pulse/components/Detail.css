@@ -10,6 +10,8 @@
 .dt-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
 /* KEYWORD / LINK rows (site + watch): 2-column grid, fixed label column, field fills the rest */
 .dt-field-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; padding: 0 16px; }
+.dt-link-field { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.dt-link-field .dt-field { flex: 1; min-width: 0; }
 .dt-field { width: 100%; min-height: 44px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; line-height: 1.4; outline: none; }
 .dt-field:focus { border-color: var(--accent); }
 .dt-field::placeholder { color: var(--dim); }
@@ -20,7 +22,6 @@
 .dt-actions { display: flex; gap: 10px; padding: 0 16px; align-items: center; }
 .dt-pri { color: var(--accent); border-color: var(--accent); }
 .dt-link { text-decoration: none; min-height: 40px; }
-.dt-actions .im-trigger { margin-left: auto; }
 
 .dt-section { padding: 6px 16px; border-bottom: 1px solid var(--line); }
 .dt-section .label { margin-right: 10px; }
