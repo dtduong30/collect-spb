@@ -1,15 +1,19 @@
-.dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 16px 120px; max-width: 760px; }
+.dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 4px 120px; max-width: 760px; }
 .dt-head { display: flex; align-items: flex-start; gap: 12px; padding: 0 16px; }
 .dt-head .dt-title { flex: 1; min-width: 0; }
 .dt-lock { flex: none; margin-block-start: 2px; color: var(--dim); }
 .dt-lock.on { color: var(--accent); border-color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); }
 .dt-title { cursor: pointer; font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; }
 .dt-title:hover { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 6px; }
+.dt-title-btn { font: inherit; background: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.dt-title-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dt-title-input { font: inherit; font-size: 30px; font-weight: 700; letter-spacing: -.02em; width: 100%; border: 0; background: transparent; color: inherit; outline: 0; padding: 0; }
 
 .dt-row { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
 /* KEYWORD / LINK rows (site + watch): 2-column grid, fixed label column, field fills the rest */
 .dt-field-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; padding: 0 16px; }
+.dt-link-field { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.dt-link-field .dt-field { flex: 1; min-width: 0; }
 .dt-field { width: 100%; min-height: 44px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; line-height: 1.4; outline: none; }
 .dt-field:focus { border-color: var(--accent); }
 .dt-field::placeholder { color: var(--dim); }
@@ -20,9 +24,9 @@
 .dt-actions { display: flex; gap: 10px; padding: 0 16px; align-items: center; }
 .dt-pri { color: var(--accent); border-color: var(--accent); }
 .dt-link { text-decoration: none; min-height: 40px; }
-.dt-actions .im-trigger { margin-left: auto; }
 
 .dt-section { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.dt-section .row { padding-inline: 0; } /* line the row up with the .dt-section content (20px total) */
 .dt-section .label { margin-right: 10px; }
 
 .dt-pills { display: flex; flex-wrap: wrap; gap: 6px 8px; }
@@ -31,7 +35,7 @@
 .dt-pill-x { display: inline-grid; place-items: center; min-width: 44px; height: 44px; color: var(--dim); font-size: 16px; line-height: 1; border-radius: 999px; transition: color var(--t); }
 .dt-pill-x:hover { color: var(--text); }
 
-.dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 15px; line-height: 1.5; padding: 8px 0; }
+.dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 16px; line-height: 1.5; padding: 8px 0; }
 
 .dt-log { padding: 0; border-bottom: none; }
 .dt-log-date { color: var(--dim); width: 88px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
@@ -54,7 +58,7 @@
 
 @media (prefers-reduced-motion: reduce) { .dt-row, .dt-section { transition: none; } }
 
-.dt textarea { resize: none; field-sizing: content; min-height: 4lh; line-height: 1.55; }
+.dt textarea { resize: none; field-sizing: content; min-height: 4lh; line-height: 1.55; font-size: 16px; }
 
 .dt-tag { gap: 6px; }
 .dt-tag .dt-x { color: var(--dim); font-size: 15px; line-height: 1; opacity: .6; transition: opacity var(--t); }
@@ -74,3 +78,10 @@
 .dt-rel .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-rel .why { font: 12px/1.3 var(--mono); color: var(--dim); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-note-page .dt-related { flex: none; }
+
+/* phone: the compact .dt-* elements would otherwise stay under 44px (the base rules are smaller) */
+@media (max-width: 899.98px) {
+  .dt-pill { min-height: 44px; }
+  .dt-link { min-height: 44px; }
+  .dt-add { min-width: 44px; }
+}

@@ -4,6 +4,7 @@ import type { Item, Kind } from '@/lib/types';
 import { archive, remove, restore, setKind, setPrivate, setStatus, markWatched } from '@/lib/actions';
 import { purge } from '@/lib/trash';
 import { showUndo } from './UndoToast';
+import { MoreIcon } from './Icons';
 import './ItemMenu.css';
 
 type Props = { item: Item; onDeleted(): void };
@@ -59,7 +60,7 @@ export default function ItemMenu({ item, onDeleted }: Props) {
 
   return (
     <>
-      <button type="button" className="icon im-trigger" aria-label="Menu" aria-haspopup="menu" onClick={() => setOpen(true)}>⋯</button>
+      <button type="button" className="icon hb im-trigger" aria-label="Menu" aria-haspopup="menu" onClick={() => setOpen(true)}><MoreIcon size={22} /></button>
       <dialog ref={dialogRef} className="im-dialog" onCancel={close} onClick={(e) => { if (e.target === dialogRef.current) close(); }}>
         <div className="im-sheet" role="menu">
           {!sub ? (

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { getSnapshot, subscribe, visible } from '@/lib/mode';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMode, visible } from '@/lib/mode';
 import { reviewQueue, suggestPeople, titleOf, type Store } from '@/lib/views';
-import { archive, editItem, triage } from '@/lib/actions';
+import { archiveWithUndo, editItem, triage } from '@/lib/actions';
 import { isEditableKey, dialogOpen, pinOpen } from '@/lib/keyboard';
+import { showUndo } from './UndoToast';
 import './Review.css';
 
 export type ReviewProps = {
@@ -20,33 +21,32 @@ const SWIPE = 80;   // px past which a swipe commits
 const FLY_MS = 190; // let the fly-out play before the card changes
 
 export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
-  // re-render on 🔒 changes so `visible` filters private items live
-  useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-
-  const queue = reviewQueue(store, visible);
+  const mode = useMode(); // re-render on 🔒 changes so `visible` filters private items live
+  const queue = useMemo(() => reviewQueue(store, visible), [store, mode]);
   const [cursor, setCursor] = useState(0);
   const card = queue.length ? queue[cursor % queue.length] : undefined;
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [flying, setFlying] = useState<Fly | null>(null);
 
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const dragRef = useRef(0);
   const draggingRef = useRef(false);
+  const cardElRef = useRef<HTMLDivElement>(null);
 
   const cardId = card?.id;
   // reset per-card transient state when the card changes
   useEffect(() => {
     setEditing(false);
-    setDragX(0);
     setDragging(false);
     setFlying(null);
     dragRef.current = 0;
     draggingRef.current = false;
     startRef.current = null;
+    const el = cardElRef.current;
+    if (el) el.style.transform = '';
   }, [cardId]);
 
   // nothing left to triage: leave the screen
@@ -60,9 +60,12 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
     void triage(card.id, action);
   };
 
-  const archiveDead = () => {
+  const archiveDead = async () => {
     const ids = queue.filter((i) => i.linkState === 'dead').map((i) => i.id);
-    if (ids.length) void archive(ids);
+    if (ids.length) {
+      const [n, undo] = await archiveWithUndo(ids);
+      showUndo(undo, `Đã lưu trữ ${n}`);
+    }
   };
 
   // keys 1-4 (desktop) — ignore when PIN open (dialog), when typing/editable, or when any dialog open
@@ -103,7 +106,8 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
       setDragging(true);
     }
     dragRef.current = dx;
-    setDragX(dx);
+    const el = cardElRef.current;
+    if (el) el.style.transform = `translateX(${dx}px)`;
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -114,7 +118,8 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
     setDragging(false);
     const dx = dragRef.current;
     dragRef.current = 0;
-    setDragX(0);
+    const el = cardElRef.current;
+    if (el) el.style.transform = '';
     if (Math.abs(dx) >= SWIPE && card) {
       const dir = dx < 0 ? 'left' : 'right';
       setFlying({ id: card.id, dir });
@@ -129,14 +134,15 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
     draggingRef.current = false;
     dragRef.current = 0;
     setDragging(false);
-    setDragX(0);
+    const el = cardElRef.current;
+    if (el) el.style.transform = '';
   };
 
   const raw = card?.sources?.[0]?.raw ?? '';
-  const mode = getSnapshot();
-  const suggestions = card
-    ? suggestPeople(raw, [...store.people.values()]).filter((p) => !card.people.includes(p.id) && (!p.private || mode.unlocked))
-    : [];
+  const suggestions = useMemo(
+    () => (card ? suggestPeople(raw, [...store.people.values()]).filter((p) => !card.people.includes(p.id) && (!p.private || mode.unlocked)) : []),
+    [raw, card, store.people, mode.unlocked],
+  );
 
   const savedRef = useRef(false);
   const saveTitle = async () => {
@@ -153,7 +159,6 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
   return (
     <section className="rv">
       <header className="rv-head">
-        <h2 className="rv-h">Dọn hàng chờ</h2>
         <span className="rv-count">{queue.length}</span>
         <button type="button" className="pill rv-arch" onClick={archiveDead}>Lưu trữ</button>
       </header>
@@ -163,7 +168,7 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
           <div
             key={card.id}
             className={cardClass}
-            style={dragging ? { transform: `translateX(${dragX}px)` } : undefined}
+            ref={cardElRef}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}

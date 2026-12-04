@@ -7,12 +7,14 @@ import { useMode, visible } from '@/lib/mode';
 import { LockIcon, UnlockIcon } from './Icons';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
 import { editLog, deleteLog } from '@/lib/logs';
+import { showUndo } from './UndoToast';
 import Stars from './Stars';
-import ItemMenu from './ItemMenu';
+import CopyButton from './CopyButton';
 import TagInput from './TagInput';
 import PersonInput from './PersonInput';
 import { GROUPS, groupOf } from '@/lib/tagGroup';
 import { related } from '@/lib/related';
+import { useSaveOnLeave } from './useSaveOnLeave';
 
 const FORMAT_NAME = { film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' } as const;
 const FORMATS = Object.keys(FORMAT_NAME) as (keyof typeof FORMAT_NAME)[];
@@ -22,13 +24,12 @@ type Props = {
   store: Store;
   id: string;
   onPerson(personId: string): void;
-  onDeleted(): void;
   onItem?(id: string): void;
 };
 
 const googleUrl = (title: string) => 'https://www.google.com/search?q=' + encodeURIComponent(title);
 
-export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props) {
+export default function Detail({ store, id, onPerson, onItem }: Props) {
   const item = useMemo(() => store.items.find((i) => i.id === id), [store, id]);
   const mode = useMode();
   const { unlocked } = mode;
@@ -59,6 +60,13 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const noteTitleRef = useRef<HTMLInputElement | null>(null);
   const noteBodyRef = useRef<HTMLTextAreaElement | null>(null);
+  // track last DOM value saved to prevent double-saving when blur also fires
+  const lastTitleRef = useRef<string | null>(null);
+  const lastUrlRef = useRef<string | null>(null);
+  const lastKeywordRef = useRef<string | null>(null);
+  const lastNoteRef = useRef<string | null>(null);
+  const lastNoteTitleRef = useRef<string | null>(null);
+  const lastNoteBodyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!item) return;
@@ -110,14 +118,62 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
     return () => el.removeEventListener('click', h);
   }, [item?.id, item?.status]);
 
-  if (!item) return null;
-
-  const saveTitle = async () => {
+  // Save-on-leave helpers: the same comparisons the blur handlers use, guarded by the last
+  // saved value so a blur-save followed by unmount/hidden/pagehide does not enqueue two
+  // outbox entries for the same unchanged value. Values are read from the field refs.
+  const saveTitle = () => {
+    if (!item || !editing) return;
     const t = titleVal.trim();
-    if (t && t !== item.title) await editItem(item.id, { title: t });
-    else setTitleVal(item.title);
+    if (t === lastTitleRef.current) return;
+    if (t && t !== item.title) void editItem(item.id, { title: t });
+    else if (!t) setTitleVal(item.title);
+    lastTitleRef.current = t || item.title;
     setEditing(false);
   };
+  const saveUrl = () => {
+    if (!item || !urlRef.current) return;
+    const v = urlRef.current.value;
+    if (v === lastUrlRef.current) return;
+    if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null });
+    lastUrlRef.current = v;
+  };
+  const saveKeyword = () => {
+    if (!item || !keywordRef.current) return;
+    const v = keywordRef.current.value;
+    if (v === lastKeywordRef.current) return;
+    if (v !== (item.keyword ?? '')) void editItem(item.id, { keyword: v || null });
+    lastKeywordRef.current = v;
+  };
+  const saveNote = () => {
+    if (!item || !noteRef.current) return;
+    const v = noteRef.current.value;
+    if (v === lastNoteRef.current) return;
+    if (v !== item.note) void editItem(item.id, { note: v });
+    lastNoteRef.current = v;
+  };
+  const saveNoteTitle = () => {
+    if (!item || !noteTitleRef.current) return;
+    const v = noteTitleRef.current.value;
+    if (v === lastNoteTitleRef.current) return;
+    const t = v.trim();
+    if (t && t !== item.title) void editItem(item.id, { title: t });
+    lastNoteTitleRef.current = v;
+  };
+  const saveNoteBody = () => {
+    if (!item || !noteBodyRef.current) return;
+    const v = noteBodyRef.current.value;
+    if (v === lastNoteBodyRef.current) return;
+    if (v !== item.note) void editItem(item.id, { note: v });
+    lastNoteBodyRef.current = v;
+  };
+  useSaveOnLeave(saveTitle);
+  useSaveOnLeave(saveUrl);
+  useSaveOnLeave(saveKeyword);
+  useSaveOnLeave(saveNote);
+  useSaveOnLeave(saveNoteTitle);
+  useSaveOnLeave(saveNoteBody);
+
+  if (!item) return null;
 
   // 🔒 on/off for this item; only an unlocked session sees it (locked, private items are not shown at all)
   const lockToggle = unlocked && (
@@ -138,7 +194,12 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
     </div>
   ) : (
     <div className="dt-head">
-      <h1 className="dt-title" title="Bấm để sửa tên" onClick={() => { setTitleVal(item.title); setEditing(true); }}>{titleOf(item)}</h1>
+      <h1 className="dt-title" title="Bấm để sửa tên">
+        <button type="button" className="dt-title-btn"
+          onClick={() => { setTitleVal(item.title); setEditing(true); }}>
+          {titleOf(item)}
+        </button>
+      </h1>
       {lockToggle}
     </div>
   );
@@ -149,7 +210,10 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
       <span className="label">Tag</span>
       <div className="dt-pills">
         {[...item.tags].sort((a, b) => GROUPS.indexOf(tagGroupOf(a)) - GROUPS.indexOf(tagGroupOf(b))).map((t) => (
-          <button key={t} type="button" className="chip dt-tag" title="×" onClick={() => removeTag([item.id], t)}>
+          <button key={t} type="button" className="chip dt-tag" title="×" onClick={async () => {
+          const undo = await removeTag([item.id], t);
+          showUndo(undo, 'Đã bỏ tag');
+        }}>
             {store.tags.get(t)?.name ?? t}<span className="dt-x" aria-hidden>×</span>
           </button>
         ))}
@@ -176,8 +240,11 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
         </div>
         <div className="dt-row dt-field-row">
           <span className="label">Link</span>
-          <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
-            onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+          <div className="dt-link-field">
+            <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
+              onBlur={saveUrl} />
+            {item.url && <CopyButton text={item.url} />}
+          </div>
         </div>
         <div className="dt-actions">
           <sakuga-button ref={(el) => { btnRef.current = el; }} class="dt-pri">
@@ -186,7 +253,6 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
           {item.url && item.linkState !== 'dead'
             ? <a className="pill dt-link" href={item.url} target="_blank" rel="noopener noreferrer">Mở link</a>
             : <a className="pill dt-link" href={googleUrl(titleOf(item))} target="_blank" rel="noopener noreferrer">Tìm Google</a>}
-          <ItemMenu item={item} onDeleted={onDeleted} />
         </div>
         {tagRow}
         <div className="dt-section">
@@ -197,7 +263,10 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
                 <button type="button" className="pill dt-pill" onClick={() => onPerson(p)}>
                   <span className="label">{store.people.get(p)?.name ?? p}</span>
                 </button>
-                <button type="button" className="dt-pill-x" aria-label="×" onClick={() => void removePersonFrom(item.id, p)}>×</button>
+                <button type="button" className="dt-pill-x" aria-label="×" onClick={async () => {
+          const undo = await removePersonFrom(item.id, p);
+          showUndo(undo, 'Đã bỏ người');
+        }}>×</button>
               </span>
             ))}
             <button type="button" className="chip dt-add" aria-label="Thêm diễn viên" onClick={() => setAddingPerson(true)}>+</button>
@@ -209,7 +278,7 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
         <div className="dt-section">
           <span className="label">Note</span>
           <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
-            onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
+            onBlur={saveNote} />
         </div>
         {store.logs.some((l) => l.itemId === item.id) && (
           <div className="dt-section">
@@ -229,7 +298,10 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
                     />
                     <Stars value={l.rating ?? null} className="dt-log-stars" onChange={(v) => void editLog(l.id, { rating: v })} />
                     <button type="button" className={`chip ${l.rewatch ? 'on' : ''}`} aria-pressed={l.rewatch} onClick={() => void editLog(l.id, { rewatch: !l.rewatch })}>↻</button>
-                    <button type="button" className="dt-log-x" aria-label="×" onClick={() => void deleteLog(l.id)}>×</button>
+                    <button type="button" className="dt-log-x" aria-label="×" onClick={async () => {
+          const undo = await deleteLog(l.id);
+          showUndo(undo, 'Đã xoá lượt xem');
+        }}>×</button>
                   </div>
                 ))}
             </div>
@@ -248,12 +320,15 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
         <div className="dt-row dt-field-row">
           <span className="label">Keyword</span>
           <input ref={keywordRef} className="dt-field" defaultValue={item.keyword ?? ''}
-            onBlur={(e) => { const v = e.target.value; if (v !== (item.keyword ?? '')) void editItem(item.id, { keyword: v || null }); }} />
+            onBlur={saveKeyword} />
         </div>
         <div className="dt-row dt-field-row">
           <span className="label">Link</span>
-          <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
-            onBlur={(e) => { const v = e.target.value; if (v !== (item.url ?? '')) void editItem(item.id, { url: v || null }); }} />
+          <div className="dt-link-field">
+            <input ref={urlRef} className="dt-field" defaultValue={item.url ?? ''}
+              onBlur={saveUrl} />
+            {item.url && <CopyButton text={item.url} />}
+          </div>
         </div>
         <div className="dt-actions">
           <sakuga-button ref={(el) => { siteBtnRef.current = el; }} class="dt-pri" onClick={() => {
@@ -262,13 +337,12 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
           }}>
             {act.type === 'open' ? 'Mở' : 'Tìm'}
           </sakuga-button>
-          <ItemMenu item={item} onDeleted={onDeleted} />
         </div>
         {tagRow}
         <div className="dt-section">
           <span className="label">Note</span>
           <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
-            onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
+            onBlur={saveNote} />
         </div>
         {relatedSection}
       </div>
@@ -280,13 +354,12 @@ export default function Detail({ store, id, onPerson, onDeleted, onItem }: Props
     <div className="dt dt-note-page">
       <div className="dt-note-top">
         <input ref={noteTitleRef} className="dt-title-input" defaultValue={item.title} aria-label="Tên"
-          onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== item.title) void editItem(item.id, { title: t }); }}
+          onBlur={saveNoteTitle}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (e.currentTarget.parentElement?.nextElementSibling as HTMLElement | null)?.focus(); } }} />
         {lockToggle}
-        <ItemMenu item={item} onDeleted={onDeleted} />
       </div>
       <textarea ref={noteBodyRef} className="dt-full-note" defaultValue={item.note} aria-label="Note"
-        onBlur={(e) => { if (e.target.value !== item.note) void editItem(item.id, { note: e.target.value }); }} />
+        onBlur={saveNoteBody} />
       {relatedSection}
     </div>
   );

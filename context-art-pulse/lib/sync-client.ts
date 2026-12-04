@@ -120,7 +120,14 @@ async function run(fetcher: Fetcher) {
     await db.transaction('rw', [db.items, db.watch_logs, db.people, db.tags, db.saved_filters, db.outbox, db.meta], async () => {
       // an entry that was not in the snapshot is an edit made during the sync: keep it and its local row
       const mine = new Set((await db.outbox.toArray()).filter((e) => !sentNs.has(e.n!)).map((e) => e.table + ':' + e.id));
-      for (const c of r.changes) { const k = c.table + ':' + c.row.id; if (!mine.has(k) && !unsent.has(k)) await (db as any)[c.table].put(c.row); }
+      for (const c of r.changes) {
+        const k = c.table + ':' + c.row.id;
+        if (mine.has(k) || unsent.has(k)) continue;
+        const t = (db as any)[c.table];
+        const cur = await t.get(c.row.id);
+        if (cur && sameRow(cur, c.row as unknown as Record<string, unknown>)) continue; // our own push echoed back: a write would only re-render
+        await t.put(c.row);
+      }
       await db.outbox.bulkDelete(clear);
       if (r.rejected.length) {
         const kept = ((await db.meta.get('rejected'))?.value as RejectedRow[]) ?? [];
@@ -189,4 +196,12 @@ export function __testReset(): void {
   queued = null;
   reset = null;
   reconciling = null;
+}
+
+/** Same row apart from the server-owned `seq` (key order ignored). The server bumps seq when it echoes a pushed row back. */
+export function sameRow(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  keys.delete('seq');
+  for (const k of keys) if (!(k in a) || !(k in b) || JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+  return true;
 }

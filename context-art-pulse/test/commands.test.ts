@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { matchCommands, available, postLinkChecks, exportJson, type Command } from '../lib/commands';
+import { commandList, matchCommands, available, postLinkChecks, exportJson, type Command } from '../lib/commands';
 import { db } from '../lib/local';
 
 const sampleCmds: Command[] = [
@@ -88,5 +88,23 @@ describe('exportJson', () => {
     expect(parsed.people).toBeDefined();
     expect(parsed.tags).toBeDefined();
     expect(parsed.saved_filters).toBeDefined();
+  });
+});
+describe('commandList lock entry', () => {
+  const ctx = (unlocked: boolean, calls: string[]) => ({
+    unlocked, open: () => {}, addOpen: () => {}, lock: () => { calls.push('lock'); }, reload: () => {},
+    checkLinks: async () => {}, pin: () => {}, exportData: async () => {}, exportCsv: () => {}, logout: () => {},
+    saveFilter: () => {}, tag: () => {}, kind: () => {}, togglePrivate: async () => {},
+  });
+  it('reads Mở khoá while locked and still runs (so the PIN pad can open)', () => {
+    const calls: string[] = [];
+    const cmd = commandList(ctx(false, calls)).find((c) => c.id === 'lock')!;
+    expect(cmd.label).toBe('Mở khoá');
+    void cmd.run([]);
+    expect(calls).toEqual(['lock']);
+    expect(matchCommands([cmd], 'mo khoa')).toHaveLength(1);
+  });
+  it('reads Khoá while unlocked', () => {
+    expect(commandList(ctx(true, [])).find((c) => c.id === 'lock')!.label).toBe('Khoá');
   });
 });

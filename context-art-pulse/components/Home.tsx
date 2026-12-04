@@ -1,5 +1,5 @@
 'use client';
-import { LockIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
+import { LockIcon, MoreIcon, PlusIcon, SearchIcon, UnlockIcon } from './Icons';
 import Scope from './Scope';
 import type { Counts } from '@/lib/views';
 import { titleOf } from '@/lib/views';
@@ -10,8 +10,7 @@ import { LIST_NAME } from './Sidebar';
 
 type Props = {
   counts: Counts; filters: SavedFilter[]; recent: Item[]; unlocked: boolean;
-  onOpen: (w: ListWhich) => void; onItem: (id: string) => void; onAdd: () => void; onPalette: () => void; onLock: () => void;
-  reloading: boolean; onReload: () => void;
+  onOpen: (w: ListWhich) => void; onItem: (id: string) => void; onAdd: () => void; onPalette: () => void; onCommands: () => void; onLock: () => void;
   memory: { onThisDay: { item: Item; year: number; what: 'watch' | 'add' }[]; stale: Item[] };
   onDice: () => void;
 };
@@ -19,7 +18,7 @@ type Props = {
 /** iPhone home: tiles with counts, then recently added rows. */
 export default function Home({
   counts, filters, recent, unlocked,
-  onOpen, onItem, onAdd, onPalette, onLock, reloading, onReload,
+  onOpen, onItem, onAdd, onPalette, onCommands, onLock,
   memory, onDice
 }: Props) {
   const tile = (w: ListWhich, name: string, n: number, big = false) => (
@@ -32,9 +31,10 @@ export default function Home({
       <header className="topbar">
         <b className="brand">art-pulse</b>
         <span className="tools">
-          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label={unlocked ? 'Khoá' : 'Mở khoá'}>{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
-          <button type="button" className="icon round" onClick={onPalette} aria-label="Tìm kiếm"><SearchIcon /></button>
-          <button type="button" className="icon round plus" onClick={onAdd} aria-label="Thêm mục"><PlusIcon /></button>
+          <button type="button" className={'icon hb lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label={unlocked ? 'Khoá' : 'Mở khoá'}>{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+          <button type="button" className="icon hb" onClick={onPalette} aria-label="Tìm kiếm"><SearchIcon /></button>
+          <button type="button" className="icon hb" onClick={onCommands} aria-label="Lệnh"><MoreIcon /></button>
+          <button type="button" className="icon hb plus" onClick={onAdd} aria-label="Thêm mục"><PlusIcon /></button>
         </span>
       </header>
       <div className="scoperow"><Scope /></div>
@@ -55,16 +55,10 @@ export default function Home({
           <span className="dice-ico" aria-hidden="true">🎲</span>
           <span className="dice-txt">
             <b>Tối nay xem gì?</b>
-            <small>Bốc 1 trong {counts.later} mục Sẽ xem, ưu tiên mục nằm lâu</small>
           </span>
           <span className="dice-go" aria-hidden="true">›</span>
         </button>
       )}
-      <div className="home-more">
-        <button type="button" className="chip" onClick={() => onOpen('stats')}>{LIST_NAME.stats}</button>
-        <button type="button" className="chip" onClick={() => onOpen('trash')}>{LIST_NAME.trash}</button>
-        <button type="button" className="chip" onClick={onReload} disabled={reloading} aria-busy={reloading}>Tải lại</button>
-      </div>
       {memory.onThisDay.length > 0 && (
         <section className="memory">
           <span className="label">NGÀY NÀY NĂM TRƯỚC</span>

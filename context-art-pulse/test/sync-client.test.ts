@@ -186,3 +186,14 @@ describe('locks are released', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('sameRow (skip echoed rows so a save does not re-render twice)', () => {
+  it('ignores seq and key order, sees any other difference', async () => {
+    const { sameRow } = await import('../lib/sync-client');
+    const a = { id: 'x', title: 't', tags: ['a'], seq: 1, updatedAt: 'u' };
+    expect(sameRow(a, { updatedAt: 'u', seq: 9, tags: ['a'], title: 't', id: 'x' })).toBe(true);
+    expect(sameRow(a, { ...a, tags: ['a', 'b'] })).toBe(false);
+    expect(sameRow(a, { ...a, title: 'T' })).toBe(false);
+    expect(sameRow(a, { ...a, extra: null })).toBe(false);
+  });
+});

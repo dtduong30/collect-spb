@@ -13,6 +13,8 @@ type Props = {
   onSaved: (id: string, existed: boolean, kind: (typeof KINDS)[number]) => void;
   isPrivate: boolean;
   filmHosts: Set<string>;
+  /** tab to open on (from the list the + was pressed in); else the last used tab */
+  startKind?: (typeof KINDS)[number];
 };
 
 const KINDS = ['watch', 'site', 'person', 'note'] as const;
@@ -22,7 +24,7 @@ type Tabs = HTMLElement & { selected: number };
  * Thêm (spec §6.4). The native <dialog> is the single source of truth: every way out (Huỷ, backdrop, Esc, ⌘Enter)
  * calls dialog.close(), and its `close` event tells the parent. Enter saves and keeps the sheet open for the next entry.
  */
-export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Props) {
+export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, startKind }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<SakugaInput>(null);
   const save = useRef<SakugaButton>(null);
@@ -42,15 +44,19 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
       setPriv(isPrivate);
       d.showModal();
       db.meta.get('addKind').then((row) => {
-        const i = KINDS.indexOf(row?.value as (typeof KINDS)[number]);
+        const i = KINDS.indexOf(startKind ?? (row?.value as (typeof KINDS)[number]));
         kind.current = i < 0 ? 0 : i;
         if (tabs.current) tabs.current.selected = kind.current;
       });
-      requestAnimationFrame(() => input.current?.focus());
+      // focus synchronously right after showModal: iOS only raises the keyboard for a focus change
+      // inside the same gesture as the element that triggered it; the body renders before this effect
+      input.current?.focus();
     } else if (!open && d.open) d.close();
   }, [open]);
 
+  // wired per opening: the body (Sakuga tabs/input/button) only exists while open, so the shared animation clock can stop
   useEffect(() => {
+    if (!open) return;
     const d = dialog.current!, t = tabs.current!, b = save.current!;
     async function submit(closeAfter: boolean) {
       const el = input.current;
@@ -87,11 +93,11 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
       d.removeEventListener('keydown', onKey); d.removeEventListener('click', onBackdrop); d.removeEventListener('close', onClosed);
       t.removeEventListener('change', onTab); b.removeEventListener('click', onSave);
     };
-  }, []);
+  }, [open]);
 
   return (
     <dialog ref={dialog} className="add-dlg">
-      <div className="add-body">
+      {open && <div className="add-body">
         <sakuga-tabs ref={tabs} label="Loại">
           <option>Xem</option>
           <option>Site</option>
@@ -107,7 +113,7 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts }: Pr
           <button type="button" className="add-cancel" onClick={() => dialog.current?.close()}>Huỷ</button>
           <sakuga-button ref={save} class="add-save">Lưu</sakuga-button>
         </div>
-      </div>
+      </div>}
     </dialog>
   );
 }

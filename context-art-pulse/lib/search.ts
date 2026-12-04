@@ -73,10 +73,13 @@ export function search(ix: Index, q: string, visible: (it: Item) => boolean): { 
 
 export function lazySearch(build: (items: Item[], ctx: Ctx) => Index = buildIndex) {
   let ix: Index | null = null, last: unknown[] = [];
-  return (items: Item[], ctx: Ctx, q: string, visible: (it: Item) => boolean): { people: Person[]; watch: Item[]; source: Item[] } | null => {
-    if (!q.trim()) return null;
+  const ensure = (items: Item[], ctx: Ctx) => {
     const deps = [items, ctx.people, ctx.tags];
     if (!ix || deps.some((d, i) => d !== last[i])) { ix = build(items, ctx); last = deps; }
-    return search(ix, q, visible);
+    return ix;
   };
+  const run = (items: Item[], ctx: Ctx, q: string, visible: (it: Item) => boolean): { people: Person[]; watch: Item[]; source: Item[] } | null =>
+    q.trim() ? search(ensure(items, ctx), q, visible) : null;
+  /** Build the index ahead of the first keystroke (call when the palette opens, at idle time). */
+  return Object.assign(run, { warm: (items: Item[], ctx: Ctx) => { ensure(items, ctx); } });
 }

@@ -1,7 +1,7 @@
 /* Thêm: centered card on desktop, bottom sheet on phones. Sakuga elements are themed only through --sk-* vars. */
 .add-dlg { padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text);
   width: min(480px, calc(100% - 32px)); overflow: visible; }
-.add-dlg::backdrop { background: rgba(8, 10, 13, .78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.add-dlg::backdrop { background: rgba(8, 10, 13, .78); }
 .add-dlg[open] { animation: add-in 220ms var(--spring); }
 /* padding lives on the body so a click in the dialog box never counts as a backdrop click,
    and leaves room for the Sakuga offset shadows (5px right/down) so nothing scrolls */
@@ -18,8 +18,8 @@
 @keyframes add-in { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 
 @media (max-width: 899.98px) {
-  .add-dlg { width: 100%; max-width: none; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; }
-  .add-body { padding: 22px 22px calc(22px + env(safe-area-inset-bottom)) 18px; }
-  .add-dlg[open] { animation: add-up 240ms cubic-bezier(.2, .9, .3, 1); }
-  @keyframes add-up { from { transform: translateY(100%); } }
+  .add-dlg { width: 100%; max-width: none; position: fixed; top: env(safe-area-inset-top); bottom: auto; left: 0; right: 0; margin: 0; border-radius: 0 0 20px 20px; border-top: 0; }
+  .add-body { padding: 22px 22px 22px 18px; }
+  .add-dlg[open] { animation: add-down 240ms cubic-bezier(.2, .9, .3, 1); }
+  @keyframes add-down { from { transform: translateY(-100%); } }
 }

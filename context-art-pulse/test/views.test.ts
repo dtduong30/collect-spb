@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -187,6 +187,39 @@ describe('views.diary', () => {
     // only i1 → one group
     expect(d.length).toBe(1);
     expect(d[0].rows[0].item.id).toBe('i1');
+  });
+  it('rows within a month are newest first, ties by id descending', () => {
+    const s = makeStore([makeItem('i1', { status: 'done' })]);
+    s.logs.push(makeLog('l_a', { itemId: 'i1', watchedOn: '2026-01-15', rating: 1 }));
+    s.logs.push(makeLog('l_b', { itemId: 'i1', watchedOn: '2026-01-27', rating: 2 }));
+    s.logs.push(makeLog('l_c', { itemId: 'i1', watchedOn: '2026-01-03', rating: 3 }));
+    s.logs.push(makeLog('l_z', { itemId: 'i1', watchedOn: '2026-01-15', rating: 4 })); // same day as l_a
+    const d = diary(s, allVis);
+    expect(d.length).toBe(1);
+    expect(d[0].month).toBe('2026-01');
+    expect(d[0].rows.map((r) => r.log?.id)).toEqual(['l_b', 'l_z', 'l_a', 'l_c']);
+  });
+  it('rows within a month sort by watchedOn even across different items', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'done' }),
+      makeItem('i2', { status: 'done' }),
+    ]);
+    s.logs.push(makeLog('l1', { itemId: 'i1', watchedOn: '2026-02-02', rating: 5 }));
+    s.logs.push(makeLog('l2', { itemId: 'i2', watchedOn: '2026-02-20', rating: 6 }));
+    s.logs.push(makeLog('l3', { itemId: 'i1', watchedOn: '2026-02-10', rating: 7 }));
+    const d = diary(s, allVis);
+    expect(d[0].rows.map((r) => r.log?.id)).toEqual(['l2', 'l3', 'l1']);
+  });
+  it('undated group keeps insertion order', () => {
+    const s = makeStore([
+      makeItem('i1', { status: 'done' }),
+      makeItem('i2', { status: 'done' }),
+      makeItem('i3', { status: 'done' }),
+    ]);
+    const d = diary(s, allVis);
+    expect(d.length).toBe(1);
+    expect(d[0].month).toBe('');
+    expect(d[0].rows.map((r) => r.item.id)).toEqual(['i1', 'i2', 'i3']);
   });
 });
 
@@ -383,5 +416,20 @@ describe('views.suggestPeople', () => {
       { ...base, id: 'p6', name: 'a g', aliases: [], mergedInto: 'p1', note: '', links: [], private: false },
     ];
     expect(suggestPeople('a b a c a d a e a f a g', people).map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
+  });
+});
+describe('views.matchesText', () => {
+  const s = makeStore();
+  s.tags.set('t1', { id: 't1', name: 'Hài Hước' } as Tag);
+  s.people.set('p1', { id: 'p1', name: 'Trấn Thành' } as Person);
+  const bg = makeItem('i1', { title: 'Bố Già', tags: ['t1'], people: ['p1'] });
+  it('matches title, tag name and person name, accent-folded', () => {
+    expect(matchesText(bg, 'bo gia', s)).toBe(true);
+    expect(matchesText(bg, 'hai huoc', s)).toBe(true);
+    expect(matchesText(bg, 'tran', s)).toBe(true);
+    expect(matchesText(bg, 'xyz', s)).toBe(false);
+  });
+  it('blank query matches everything', () => {
+    expect(matchesText(bg, '  ', s)).toBe(true);
   });
 });

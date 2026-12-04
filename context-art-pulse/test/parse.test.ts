@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fold, key } from '../lib/fold';
-import { canonUrl, parseLine, siteOf, type RawLine } from '../lib/parse';
+import { canonUrl, linkLabel, normLink, parseLine, siteOf, type RawLine } from '../lib/parse';
 
 const line = (t: string, o: Partial<RawLine> = {}): RawLine => ({ src: 'notepad-a', grp: 'main', nsfw: null, tags: [], t, ...o });
 const p = (t: string, o: Partial<RawLine> = {}) => parseLine(line(t, o));
@@ -83,5 +83,19 @@ describe('urls and sites', () => {
   it('siteOf', () => {
     expect(siteOf('https://clip00.test').key).not.toBe(siteOf('https://clip93.test').key);
     expect(siteOf('https://mega.nz/x')).toMatchObject({ name: 'Mega', folder: true });
+  });
+});
+
+describe('person links', () => {
+  it('normLink adds https, trims, rejects junk', () => {
+    expect(normLink('  sxyprn.net/alyx-star ')).toBe('https://sxyprn.net/alyx-star');
+    expect(normLink('http://x.com/a')).toBe('http://x.com/a');
+    expect(normLink('not a link')).toBeNull();
+    expect(normLink('')).toBeNull();
+  });
+  it('linkLabel is host + path without www or trailing slash', () => {
+    expect(linkLabel('https://www.instagram.com/alyx/')).toBe('instagram.com/alyx');
+    expect(linkLabel('https://x.com')).toBe('x.com');
+    expect(linkLabel('weird')).toBe('weird');
   });
 });

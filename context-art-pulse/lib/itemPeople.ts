@@ -23,7 +23,13 @@ export async function addPersonByName(itemId: string, name: string, isPrivate: b
   return pid;
 }
 
-/** Detach a person from an item (the person row itself is kept). No-op when not linked. */
-export async function removePersonFrom(itemId: string, personId: string): Promise<void> {
-  await update('items', itemId, (cur) => (cur.people.includes(personId) ? { ...cur, people: cur.people.filter((p) => p !== personId) } : undefined));
+/** Detach a person from an item (the person row itself is kept). No-op when not linked. Returns an undo that re-adds the person at its previous position. */
+export async function removePersonFrom(itemId: string, personId: string): Promise<() => Promise<void>> {
+  const cur = await db.items.get(itemId);
+  const prev = cur ? [...cur.people] : null;
+  await update('items', itemId, (c) => (c.people.includes(personId) ? { ...c, people: c.people.filter((p) => p !== personId) } : undefined));
+  return async () => {
+    if (!prev) return;
+    await update('items', itemId, (c) => (c.people.includes(personId) ? undefined : { ...c, people: prev, updatedAt: new Date().toISOString() }));
+  };
 }

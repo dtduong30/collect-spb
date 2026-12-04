@@ -53,6 +53,14 @@ export function titleOf(it: Item): string {
   return (slugLike || equalsLastSeg) && it.fetchedTitle ? it.fetchedTitle : it.title;
 }
 
+/** List search box: title, tag names or people names contain the query (accent-folded). */
+export function matchesText(it: Item, q: string, s: Store): boolean {
+  const n = fold(q.trim());
+  if (!n) return true;
+  const names = [titleOf(it), ...it.tags.map((t) => s.tags.get(t)?.name ?? t), ...it.people.map((p) => s.people.get(p)?.name ?? '')];
+  return names.some((x) => fold(x).includes(n));
+}
+
 // --- shownRating ---
 
 export function shownRating(it: Item, logs: WatchLog[]): number | null {
@@ -104,6 +112,18 @@ export function diary(s: Store, vis: (it: Item) => boolean): DiaryGroup[] {
       const month = log.watchedOn.slice(0, 7); // never parse to Date (timezone)
       if (!groups.has(month)) groups.set(month, []);
       groups.get(month)!.push({ log, item });
+    }
+  }
+  // newest rows first within each month (watchedOn desc, then id desc, string compare);
+  // the undated '' group keeps its current order
+  for (const month of groups.keys()) {
+    const rows = groups.get(month)!;
+    if (month !== '') {
+      rows.sort((a, b) => {
+        const c = b.log!.watchedOn.localeCompare(a.log!.watchedOn);
+        if (c !== 0) return c;
+        return b.log!.id.localeCompare(a.log!.id);
+      });
     }
   }
   // month desc; the undated '' group last

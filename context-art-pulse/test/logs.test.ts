@@ -113,4 +113,23 @@ describe('deleteLog', () => {
     expect(live).toHaveLength(1);
     expect(live[0].id).toBe('dl5');
   });
+
+  it('returns an undo that restores the log and item status', async () => {
+    await db.items.put({ id: 'd4', kind: 'watch', title: 'test', url: null, urlCanon: null, private: false, tags: [], people: [], note: '', archived: false, sources: [], addedAt: '2026-01-01T00:00:00Z', format: null, code: null, status: 'done', rating: null, keyword: null, linkState: null, linkCheckedAt: null, linkFailCount: 0, fetchedTitle: null, review: false, updatedAt: '', deletedAt: null, seq: 0 });
+    const logId = await db.watch_logs.add({ id: 'dl6', itemId: 'd4', watchedOn: '2026-01-01', rating: 3, rewatch: false, note: 'a', updatedAt: '', deletedAt: null, seq: 0 });
+    await db.outbox.add({ table: 'watch_logs', id: 'dl6' });
+
+    const undo = await deleteLog(logId);
+    let logs = await db.watch_logs.where('itemId').equals('d4').toArray();
+    expect(logs[0].deletedAt).not.toBeNull();
+    expect((await db.items.get('d4'))!.status).toBe('later');
+
+    await undo();
+    logs = await db.watch_logs.where('itemId').equals('d4').toArray();
+    expect(logs[0].deletedAt).toBeNull();
+    expect((await db.items.get('d4'))!.status).toBe('done');
+    const out = await db.outbox.toArray();
+    // initial log + deleteLog (log, item) + undo (log, item) = 5 outbox entries
+    expect(out.filter((e) => e.id === 'dl6' || e.id === 'd4').map((e) => e.table).sort()).toEqual(['items', 'items', 'watch_logs', 'watch_logs', 'watch_logs']);
+  });
 });

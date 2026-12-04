@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
-import { checkIdle, forgetPin, getSnapshot, hasPin, lock, setPin, setScope, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
+import { checkIdle, forgetPin, getSnapshot, hasPin, lock, restoreSession, setPin, setScope, subscribe, touch, unlockWithPin, visible } from '../lib/mode';
 import type { Item } from '../lib/types';
 
 const base = { updatedAt: '', deletedAt: null, seq: 0 };
@@ -130,5 +130,45 @@ describe('mode', () => {
     await setPin('9999'); // no PIN now, so the gate may change while locked
     expect(await unlockWithPin('9999')).toBe(true);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('unlock survives a reload in the same tab (sessionStorage)', () => {
+  const store = new Map<string, string>();
+  const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  beforeEach(() => { store.clear(); vi.stubGlobal('sessionStorage', fake); });
+  afterEach(() => vi.unstubAllGlobals());
+  // a reload = module state lost but sessionStorage kept; simulate by locking memory without clearing storage
+  const reload = () => { const saved = new Map(store); lock(); store.clear(); saved.forEach((v, k) => store.set(k, v)); restoreSession(); };
+
+  it('keeps unlock and scope across a reload before the idle deadline', async () => {
+    await unlockWithPin('1234');
+    setScope('private');
+    vi.advanceTimersByTime(60_000);
+    reload();
+    expect(getSnapshot()).toEqual({ unlocked: true, scope: 'private' });
+  });
+  it('a reload after the idle deadline stays locked', async () => {
+    await unlockWithPin('1234');
+    const saved = new Map(store);
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    lock(); saved.forEach((v, k) => store.set(k, v)); restoreSession();
+    expect(getSnapshot().unlocked).toBe(false);
+    expect(store.size).toBe(0);
+  });
+  it('the restored session still idle-locks on its old deadline', async () => {
+    await unlockWithPin('1234');
+    vi.advanceTimersByTime(4 * 60_000);
+    reload();
+    vi.advanceTimersByTime(61_000);
+    expect(getSnapshot().unlocked).toBe(false);
+  });
+  it('locking clears it; junk stays locked', async () => {
+    await unlockWithPin('1234');
+    lock();
+    expect(store.size).toBe(0);
+    store.set('ap-unlock', '{not json');
+    restoreSession();
+    expect(getSnapshot().unlocked).toBe(false);
   });
 });

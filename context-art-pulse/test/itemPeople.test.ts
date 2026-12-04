@@ -50,7 +50,22 @@ describe('removePersonFrom', () => {
 
   it('is a no-op when the person is not linked', async () => {
     await db.items.put(baseItem('i1'));
-    await expect(removePersonFrom('i1', 'p_nope')).resolves.toBeUndefined();
+    const result = await removePersonFrom('i1', 'p_nope');
     expect((await db.items.get('i1'))!.people).toEqual([]);
+    // undo is provided but should be a no-op for non-linked person
+    await result!();
+    expect((await db.items.get('i1'))!.people).toEqual([]);
+  });
+
+  it('returns an undo that restores the person at its original position', async () => {
+    await db.items.put(baseItem('i2', { people: ['p_a', 'p_b', 'p_c'] }));
+    const undo = await removePersonFrom('i2', 'p_b');
+    let it = await db.items.get('i2');
+    expect(it!.people).toEqual(['p_a', 'p_c']);
+    await undo();
+    it = await db.items.get('i2');
+    expect(it!.people).toEqual(['p_a', 'p_b', 'p_c']);
+    const out = await db.outbox.toArray();
+    expect(out.map((e) => e.table).sort()).toEqual(['items', 'items']);
   });
 });

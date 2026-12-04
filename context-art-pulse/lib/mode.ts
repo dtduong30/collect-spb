@@ -1,4 +1,6 @@
-// PIN-only local gate: in-memory unlocked state, PIN hash in Dexie meta (local gate, not encryption).
+// PIN-only local gate: unlocked state in memory, mirrored to sessionStorage so a reload in the same tab (iOS reopening
+// the PWA, an update reload) keeps it until the idle deadline; closing the tab drops it. PIN hash in Dexie meta.
+// It is a privacy curtain, not encryption: the data is on this device either way.
 import { useSyncExternalStore } from 'react';
 import { db } from './local';
 import type { Item } from './types';
@@ -12,9 +14,30 @@ const subs = new Set<() => void>();
 let last = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+const KEY = 'ap-unlock';
+const session = (): Storage | null => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
+function save() {
+  try {
+    if (state.unlocked) session()?.setItem(KEY, JSON.stringify({ until: last + IDLE_MS, scope: state.scope }));
+    else session()?.removeItem(KEY);
+  } catch { /* blocked storage: memory only */ }
+}
+/** Picks up an unlock saved by this tab before a reload, if its idle deadline has not passed. */
+export function restoreSession() {
+  try {
+    const v = JSON.parse(session()?.getItem(KEY) ?? 'null') as { until?: number; scope?: Scope } | null;
+    if (!v || typeof v.until !== 'number' || v.until <= Date.now()) { session()?.removeItem(KEY); return; }
+    last = v.until - IDLE_MS;
+    set({ unlocked: true, scope: v.scope === 'public' || v.scope === 'private' ? v.scope : 'all' });
+    clearTimeout(timer);
+    timer = setTimeout(lock, v.until - Date.now());
+  } catch { /* corrupt or blocked: stay locked */ }
+}
+
 function set(next: ModeState) {
   if (next.unlocked === state.unlocked && next.scope === state.scope) return;
   state = next;
+  save();
   subs.forEach((f) => f());
 }
 export const getSnapshot = () => state;
@@ -33,6 +56,7 @@ export function touch() {
   if (!state.unlocked) return;
   if (Date.now() - last > IDLE_MS) return lock(); // timers don't run while a PWA is suspended
   last = Date.now();
+  save();
   timer = setTimeout(lock, IDLE_MS);
 }
 /** Call on visibilitychange/focus. */
@@ -80,3 +104,5 @@ export async function unlockWithPin(pin: string): Promise<boolean> {
 
 export const visible = (it: Item) =>
   !it.deletedAt && (state.unlocked ? state.scope === 'all' || (state.scope === 'private') === it.private : !it.private);
+
+if (typeof window !== 'undefined') restoreSession();

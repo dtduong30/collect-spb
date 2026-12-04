@@ -1,0 +1,13 @@
+.lb-tools, .lb-big { display: none; }
+
+@media (max-width: 899.98px) {
+  .list .lb { gap: 4px; transition: box-shadow var(--t); }
+  .list .lb.mini { box-shadow: 0 1px 0 var(--line); }
+  .list .lb .lb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 600 16px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--text); opacity: 0; transition: opacity var(--t); }
+  .list .lb.mini .lb-title { opacity: 1; }
+  .lb-tools { display: flex; align-items: center; gap: 2px; }
+  .lb-sel { min-height: 44px; padding: 0 10px; color: var(--accent); font-size: 16px; }
+  .lb-big { display: block; margin: 0; padding: 4px 20px 10px; font: 700 30px/1.15 var(--sans); letter-spacing: -.025em; color: var(--text); }
+}
+@media (prefers-reduced-motion: reduce) { .list .lb, .list .lb .lb-title { transition: none; } }

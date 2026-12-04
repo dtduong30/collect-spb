@@ -178,3 +178,21 @@ export function parseLine(r: RawLine): Draft {
 // a title with no letters/digits (emoji, punctuation) falls back to its folded text so different lines stay apart
 const titleKey = (t: string) => key(t) || fold(t).replace(/\s+/g, ' ').trim();
 export const itemKey = (d: Draft): string => (d.url ? 'u:' + canonUrl(d.url) : d.code ? 'c:' + d.code : d.kind + ':' + titleKey(d.title));
+
+/** A link typed by hand: trimmed, https:// added when the scheme is missing; null unless it parses to a dotted host. */
+export function normLink(raw: string): string | null {
+  const s = raw.trim();
+  if (!s || /\s/.test(s)) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : 'https://' + s);
+    return u.hostname.includes('.') ? u.href.replace(/\/$/, '') : null;
+  } catch { return null; }
+}
+
+/** Short label for a link: host without www + path, no trailing slash. */
+export function linkLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    return (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '');
+  } catch { return url; }
+}

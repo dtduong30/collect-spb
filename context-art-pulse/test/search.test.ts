@@ -86,6 +86,15 @@ describe('search', () => {
     run([item('a', { title: 'hello' })], c, 'hel', all);
     expect(builds).toBe(2);
   });
+  it('warm builds the index once ahead of the first query', () => {
+    let builds = 0;
+    const run = lazySearch((i, c) => { builds++; return buildIndex(i, c); });
+    const items = [item('a', { title: 'hello' })], c = ctx();
+    run.warm(items, c);
+    expect(builds).toBe(1);
+    expect(run(items, c, 'hel', all)?.watch).toHaveLength(1);
+    expect(builds).toBe(1);
+  });
   it('archived items are searchable', () => {
     const ix = buildIndex([item('a', { title: 'archived item', archived: true })], ctx());
     expect(search(ix, 'archived', all).watch.map((x) => x.id)).toEqual(['a']);
