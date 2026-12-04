@@ -1,7 +1,7 @@
 // quote-vault client. Port of the approved prototype (Paper / adaptive pill / glass sheets).
 import { esc, fold, tokens, matches, highlight } from './text.js';
 
-const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null };
+const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null, opener: null, openerId: null };
 const $ = (s) => document.querySelector(s);
 const colName = (id) => S.collections.find((c) => c.id === id)?.name ?? '';
 const byId = (id) => S.quotes.find((q) => q.id === id);
@@ -51,7 +51,7 @@ const SYNC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function mountShell() {
   $('#stage').innerHTML = `<header><div class="brand">quote<b>.</b>vault</div><button class="sync" data-act="sync" aria-label="Đồng bộ từ Discord"><span class="sync-ic">${SYNC_ICON}</span><span class="sync-ok">${CHECK}</span><span class="sync-lbl">Đồng bộ</span></button></header><div class="count" id="count"></div>
     <main id="list"></main><div id="more" aria-hidden="true"></div>
-    <div class="dock"><div class="chips" id="chips"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, chủ đề…" aria-label="Tìm" enterkeyhint="search" value="${esc(S.q)}"><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
+    <div class="dock"><div class="chips" id="chips" role="group" aria-label="Collection"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, chủ đề…" aria-label="Tìm" enterkeyhint="search" value="${esc(S.q)}"><kbd class="kbd" aria-hidden="true">/</kbd><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
     <div class="toast" id="toast" role="status"></div><div id="sheet"></div>`;
 }
 function showLogin() {
@@ -62,7 +62,7 @@ function showLogin() {
   $('#pw').focus();
 }
 const chipsHtml = () => [['all', 'Tất cả'], ...S.collections.map((c) => [String(c.id), c.name])]
-  .map(([k, l]) => `<button class="chip" data-act="col" data-col="${esc(k)}" ${S.col === k ? 'data-on' : ''}>${esc(l)}</button>`).join('');
+  .map(([k, l]) => `<button class="chip" data-act="col" data-col="${esc(k)}" ${S.col === k ? 'data-on' : ''} aria-pressed="${S.col === k}">${esc(l)}</button>`).join('');
 const renderChips = () => { $('#chips').innerHTML = chipsHtml(); };
 
 const textHtml = (x, toks) => {
@@ -70,9 +70,9 @@ const textHtml = (x, toks) => {
   return `<div class="text ${long(x.text) && !S.expanded.has(x.id) ? 'clamp' : ''}">${body}</div>`
     + (long(x.text) ? `<button class="more" data-act="more" data-id="${esc(x.id)}">${S.expanded.has(x.id) ? 'Thu gọn' : 'Xem thêm'}</button>` : '');
 };
-const item = (x, toks) => `<article class="card item">${textHtml(x, toks)}<div class="foot"><span class="col">${esc(colName(x.collection_id))}</span>`
-  + `<button class="dots" data-act="menu" data-id="${esc(x.id)}" aria-label="Thêm">⋯</button>`
-  + `<button class="copy" data-act="copy" data-id="${esc(x.id)}"><span class="ic" style="display:inline-flex;align-items:center;gap:6px">${ICON}<span class="lbl-c">Copy</span></span><span class="ic ok">${CHECK}</span></button></div></article>`;
+const item = (x, toks) => `<article class="card item" tabindex="-1" data-id="${esc(x.id)}">${textHtml(x, toks)}<div class="foot"><span class="col">${esc(colName(x.collection_id))}</span>`
+  + `<button class="dots" data-act="menu" data-id="${esc(x.id)}" aria-label="Tuỳ chọn">⋯</button>`
+  + `<button class="copy" data-act="copy" data-id="${esc(x.id)}" aria-label="Copy"><span class="ic" style="display:inline-flex;align-items:center;gap:6px">${ICON}<span class="lbl-c">Copy</span></span><span class="ic ok">${CHECK}</span></button></div></article>`;
 
 // Card i goes to column i % N, so reading order is left→right, newest first.
 // N = how many ≥300px columns (14px gaps, 14px side padding) fit, max 3; phones: 1.
@@ -164,9 +164,27 @@ async function copy(id, el) {
 }
 
 // ---------- sheets ----------
-function openSheet(s) { S.sheet = s; renderSheet(); }
-function closeSheet() { S.sheet = null; if ($('#sheet')) $('#sheet').innerHTML = ''; }
-const head = (title) => `<div class="sh-head"><h3>${title}</h3><button class="x" data-act="close" aria-label="Đóng">✕</button></div>`;
+function openSheet(s, opener) {
+  if (!S.sheet) { S.opener = opener ?? document.activeElement; if (opener) S.openerId = opener.dataset?.id ?? null; }
+  S.sheet = s;
+  renderSheet();
+}
+function closeSheet() {
+  S.sheet = null;
+  if ($('#sheet')) $('#sheet').innerHTML = '';
+  const op = S.opener;
+  const opId = S.openerId;
+  S.opener = null;
+  S.openerId = null;
+  if (op?.isConnected) { op.focus(); return; }
+  if (opId) {
+    const card = document.querySelector(`.item[data-id="${CSS.escape(opId)}"]`);
+    if (card) { card.focus({ preventScroll: true }); return; }
+  }
+  const search = $('.search');
+  if (search) search.focus();
+}
+const head = (title) => `<div class="sh-head"><h3 id="sh-title">${title}</h3><button class="x" data-act="close" aria-label="Đóng">✕</button></div>`;
 const peek = (x) => `<p class="peek">${esc(x.text.slice(0, 120))}${x.text.length > 120 ? '…' : ''}</p>`;
 const ICO = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
@@ -200,10 +218,17 @@ function renderSheet() {
   if (s.type === 'del') body = `${head('Xoá câu này?')}${peek(x)}<p class="warn">Không hoàn tác được.</p>
     <div class="row"><button class="ghost" data-act="close">Huỷ</button><button class="primary danger-fill" data-act="dodel" data-id="${esc(x.id)}">Xoá</button></div>`;
   const open = $('#sheet .sheet');
+  const fresh = !open || open.dataset.type !== s.type; // in-place re-renders (pick a collection) keep the keyboard down
   if (open) open.innerHTML = body; // re-render in place: no re-animation
-  else $('#sheet').innerHTML = `<div class="backdrop" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true">${body}</div>`;
+  else $('#sheet').innerHTML = `<div class="backdrop" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title">${body}</div>`;
+  const sheetEl = $('#sheet .sheet');
+  sheetEl.dataset.type = s.type;
   grow($('#f-text'));
   if (s.focus) { $(s.focus)?.focus(); s.focus = null; }
+  else if (fresh && (s.type === 'add' || s.type === 'edit')) {
+    const ta = $('#f-text');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  } else if (fresh) (sheetEl.querySelector('.act') ?? sheetEl.querySelector('button:not([disabled]):not(.x)'))?.focus();
 }
 // Edit textarea auto-grows to its content (capped by CSS max-height).
 function grow(ta) { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
@@ -286,9 +311,96 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'f-newcol') S.sheet.newColName = e.target.value;
 });
 document.addEventListener('keydown', (e) => {
-  // touch: Enter in search closes the keyboard
-  if (e.target.classList.contains('search') && e.key === 'Enter' && matchMedia('(pointer:coarse)').matches) e.target.blur();
-  if (e.key === 'Escape' && S.sheet) closeSheet();
+  const inSearch = e.target?.classList?.contains('search');
+  // Touch: Enter in search closes the keyboard
+  if (inSearch && e.key === 'Enter' && matchMedia('(pointer:coarse)').matches) e.target.blur();
+
+  const isTyping = e.target?.matches?.('input') || e.target?.matches?.('textarea') || e.target?.matches?.('[contenteditable]');
+  const sheetOpen = !!S.sheet;
+
+  // ── Ctrl/⌘+K: anywhere but a sheet ───────────────────────────────
+  if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !sheetOpen) {
+    e.preventDefault();
+    const s = $('.search');
+    if (s) { s.focus(); s.select(); }
+    return;
+  }
+
+  // ── Sheet open ─────────────────────────────────────────────────
+  if (sheetOpen) {
+    // Ctrl/⌘+Enter clicks the primary button
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      const primary = $('#sheet .primary:not(:disabled)');
+      if (primary) primary.click();
+      return;
+    }
+    // Focus trap: Tab cycles within .sheet
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const focusable = Array.from($('#sheet').querySelectorAll(
+        'button:not([disabled]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'
+      ));
+      if (!focusable.length) return;
+      const idx = focusable.indexOf(document.activeElement);
+      const next = e.shiftKey
+        ? focusable[idx <= 0 ? focusable.length - 1 : idx - 1]
+        : focusable[idx >= focusable.length - 1 ? 0 : idx + 1];
+      if (next) next.focus();
+      return;
+    }
+    // Esc closes
+    if (e.key === 'Escape') { closeSheet(); return; }
+    // Other keys: let through (typing, etc.)
+    return;
+  }
+
+  // ── In .search input ────────────────────────────────────────────
+  if (inSearch) {
+    if (e.key === 'Escape') {
+      if (S.q) { S.q = ''; e.target.value = ''; renderList(); }
+      else e.target.blur();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const first = $('#list .item');
+      if (first) first.focus({ preventScroll: true });
+      return;
+    }
+    return;
+  }
+
+  // ── On a focused card ──────────────────────────────────────────
+  const focusedCard = document.activeElement?.closest?.('.item');
+  if (focusedCard) {
+    if (e.key === 'Escape') { $('.search')?.focus(); return; }
+    if (e.key === 'Enter' && document.activeElement === focusedCard) { // Enter on ⋯/Copy keeps its own click
+      const id = focusedCard.dataset.id;
+      copy(id, focusedCard.querySelector('.copy'));
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const id = focusedCard.dataset.id;
+      const idx = shownList.findIndex((x) => x.id === id);
+      if (idx === -1) return;
+      const nextIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
+      if (nextIdx < 0 || nextIdx >= shownList.length) return;
+      if (nextIdx >= S.shown) appendMore();
+      const target = document.querySelector(`.item[data-id="${CSS.escape(shownList[nextIdx].id)}"]`);
+      if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
+    return;
+  }
+
+  // ── Not typing, no sheet open ──────────────────────────────────
+  if (e.key === '/' && !isTyping) {
+    e.preventDefault();
+    const s = $('.search');
+    if (s) { s.focus(); s.select(); }
+    return;
+  }
 }, true);
 // Desktop: mouse wheel and drag scroll the chip row (touch already swipes it natively).
 let drag = null, dragged = false;
@@ -315,12 +427,12 @@ document.addEventListener('click', (e) => {
   else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(true); }
   else if (a === 'col') { if (dragged) return; S.col = t.dataset.col; renderList(); renderChips(); }
   else if (a === 'sync') run(() => doSync(t));
-  else if (a === 'menu') openSheet({ type: 'menu', id });
-  else if (a === 'edit') openSheet(editState('edit', byId(id)));
-  else if (a === 'add') openSheet(editState('add'));
+  else if (a === 'menu') openSheet({ type: 'menu', id }, t);
+  else if (a === 'edit') openSheet(editState('edit', byId(id)), t);
+  else if (a === 'add') openSheet(editState('add'), t);
   else if (a === 'pickcol') { S.sheet.col = t.dataset.col; S.sheet.newCol = false; renderSheet(); }
   else if (a === 'newcol') { S.sheet.newCol = true; S.sheet.focus = '#f-newcol'; renderSheet(); }
-  else if (a === 'del') openSheet({ type: 'del', id });
+  else if (a === 'del') openSheet({ type: 'del', id }, t);
   else if (a === 'split') {
     const x = byId(id);
     let parts = x.text.split(/\n\s*\n/); if (parts.length < 2) parts = x.text.split('\n');
