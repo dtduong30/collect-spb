@@ -1,16 +1,22 @@
-'use strict';
 // quote-vault client. Port of the approved prototype (Paper / adaptive pill / glass sheets).
+import { esc, fold, tokens, matches, highlight } from './text.js';
+
 const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null };
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const colName = (id) => S.collections.find((c) => c.id === id)?.name ?? '';
 const byId = (id) => S.quotes.find((q) => q.id === id);
-const visible = () => {
-  const q = S.q.trim().toLowerCase();
-  return S.quotes.filter((x) => (S.col === 'all' || String(x.collection_id) === S.col)
-    && (!q || x.text.toLowerCase().includes(q) || x.tags.some((t) => t.includes(q.replace(/^#/, '')))));
-};
 const long = (t) => t.length > 260 || t.split('\n').length > 6;
+
+// per-quote cache of fold(text + ' ' + collectionName)
+const foldCache = new Map();
+const foldKey = (x) => fold((x.text || '') + ' ' + (colName(x.collection_id) || ''));
+const fillFold = (x) => foldCache.set(x.id, foldKey(x));
+
+const visible = () => {
+  const toks = tokens(S.q);
+  return S.quotes.filter((x) => (S.col === 'all' || String(x.collection_id) === S.col)
+    && (!toks.length || matches(foldCache.get(x.id) || '', toks)));
+};
 
 // ---------- API ----------
 class AuthError extends Error {}
@@ -33,8 +39,9 @@ async function load() {
   const data = await api('GET', '/api/quotes');
   S.collections = data.collections;
   S.quotes = data.quotes;
+  S.quotes.forEach(fillFold);
   if (!$('#list')) mountShell();
-  renderList(true);
+  renderChips(); renderList(true);
 }
 
 // ---------- shell ----------
@@ -44,7 +51,7 @@ const SYNC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function mountShell() {
   $('#stage').innerHTML = `<header><div class="brand">quote<b>.</b>vault</div><button class="sync" data-act="sync" aria-label="Đồng bộ từ Discord"><span class="sync-ic">${SYNC_ICON}</span><span class="sync-ok">${CHECK}</span><span class="sync-lbl">Đồng bộ</span></button></header><div class="count" id="count"></div>
     <main id="list"></main><div id="more" aria-hidden="true"></div>
-    <div class="dock"><div class="chips" id="chips"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, #tag…" aria-label="Tìm" value="${esc(S.q)}"><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
+    <div class="dock"><div class="chips" id="chips"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, chủ đề…" aria-label="Tìm" enterkeyhint="search" value="${esc(S.q)}"><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
     <div class="toast" id="toast" role="status"></div><div id="sheet"></div>`;
 }
 function showLogin() {
@@ -56,21 +63,33 @@ function showLogin() {
 }
 const chipsHtml = () => [['all', 'Tất cả'], ...S.collections.map((c) => [String(c.id), c.name])]
   .map(([k, l]) => `<button class="chip" data-act="col" data-col="${esc(k)}" ${S.col === k ? 'data-on' : ''}>${esc(l)}</button>`).join('');
-const textHtml = (x) => `<div class="text ${long(x.text) && !S.expanded.has(x.id) ? 'clamp' : ''}">${esc(x.text)}</div>`
-  + (long(x.text) ? `<button class="more" data-act="more" data-id="${esc(x.id)}">${S.expanded.has(x.id) ? 'Thu gọn' : 'Xem thêm'}</button>` : '');
-const tagsTxt = (x) => x.tags.map((t) => '#' + t).join(' ');
-const item = (x) => `<article class="card item">${textHtml(x)}<div class="foot"><span class="col">${esc(colName(x.collection_id))}${x.tags.length ? ' · ' + esc(tagsTxt(x)) : ''}</span>`
+const renderChips = () => { $('#chips').innerHTML = chipsHtml(); };
+
+const textHtml = (x, toks) => {
+  const body = toks.length ? highlight(x.text, toks) : esc(x.text);
+  return `<div class="text ${long(x.text) && !S.expanded.has(x.id) ? 'clamp' : ''}">${body}</div>`
+    + (long(x.text) ? `<button class="more" data-act="more" data-id="${esc(x.id)}">${S.expanded.has(x.id) ? 'Thu gọn' : 'Xem thêm'}</button>` : '');
+};
+const item = (x, toks) => `<article class="card item">${textHtml(x, toks)}<div class="foot"><span class="col">${esc(colName(x.collection_id))}</span>`
   + `<button class="dots" data-act="menu" data-id="${esc(x.id)}" aria-label="Thêm">⋯</button>`
   + `<button class="copy" data-act="copy" data-id="${esc(x.id)}"><span class="ic" style="display:inline-flex;align-items:center;gap:6px">${ICON}<span class="lbl-c">Copy</span></span><span class="ic ok">${CHECK}</span></button></div></article>`;
+
+// Card i goes to column i % N, so reading order is left→right, newest first.
+// N = how many ≥300px columns (14px gaps, 14px side padding) fit, max 3; phones: 1.
+const colN = () => {
+  if (innerWidth < 720) return 1;
+  const w = Math.min(innerWidth, 1120) - 28;
+  return Math.min(3, Math.max(1, Math.floor((w + 14) / 314)));
+};
 
 // Progressive rendering: draw PAGE cards, add PAGE more when the sentinel nears the viewport.
 // Search/filter still run over all quotes in memory. ponytail: data is still loaded whole;
 // switch to delta sync (GET /api/quotes?since=) when the vault reaches a few thousand quotes.
-// Desktop masonry columns reflow when cards are appended (cards jump columns), so desktop draws
-// everything at once; content-visibility keeps that cheap. Phones draw PAGE at a time.
-const PAGE = matchMedia('(min-width: 720px)').matches ? Infinity : 40;
+const PAGE = 40;
 let shownList = [];
+let lastColN = colN();
 const moreObs = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) appendMore(); }, { rootMargin: '800px 0px' });
+
 // #more sits after the list; hidden when everything is drawn.
 function sentinel() {
   const m = $('#more'); if (!m) return;
@@ -80,8 +99,12 @@ function sentinel() {
 function appendMore() {
   const next = shownList.slice(S.shown, S.shown + PAGE);
   if (!next.length) return;
+  const from = S.shown;
   S.shown += next.length;
-  $('#list').insertAdjacentHTML('beforeend', next.map(item).join(''));
+  const toks = tokens(S.q), cols = $('#list').querySelectorAll('.colm');
+  const parts = Array.from(cols, () => []);
+  next.forEach((x, k) => parts[(from + k) % cols.length].push(item(x, toks)));
+  cols.forEach((c, k) => parts[k].length && c.insertAdjacentHTML('beforeend', parts[k].join('')));
   sentinel();
   // a tall screen may still show the sentinel: the observer won't re-fire without a state change
   requestAnimationFrame(() => {
@@ -89,16 +112,43 @@ function appendMore() {
     if (m && !m.hidden && m.getBoundingClientRect().top < innerHeight + 800) appendMore();
   });
 }
+function drawList() {
+  const toks = tokens(S.q);
+  const N = colN();
+  if (!shownList.length) { $('#list').innerHTML = emptyHtml(); return; }
+  const cols = Array.from({ length: N }, () => []);
+  for (let i = 0; i < S.shown; i++) cols[i % N].push(item(shownList[i], toks));
+  $('#list').innerHTML = cols.map((c) => `<div class="colm">${c.join('')}</div>`).join('');
+}
+function emptyHtml() {
+  if (!S.quotes.length) return '<div class="empty">Chưa có câu nào</div>';
+  const q = S.q.trim();
+  if (!q) return '<div class="empty">Không có câu nào</div>';
+  return `<div class="empty">Không thấy câu nào khớp “${esc(q)}”<button data-act="clearq">Xoá tìm kiếm</button></div>`;
+}
+function countLine(n) {
+  let s = `${n} câu`;
+  if (S.col !== 'all') s += ` · ${colName(+S.col)}`;
+  if (tokens(S.q).length) s += `${S.col !== 'all' ? ' ·' : ''} khớp “${S.q.trim()}”`;
+  return s;
+}
 // keep=true (after edit/sync/expand) keeps how many cards are drawn so the page doesn't jump.
 function renderList(keep = false) {
-  if (S.col !== 'all' && !S.collections.some((c) => String(c.id) === S.col)) S.col = 'all';
+  if (S.col !== 'all' && !S.collections.some((c) => String(c.id) === S.col)) {
+    S.col = 'all';
+    renderChips();
+  }
   shownList = visible();
   S.shown = Math.min(shownList.length, keep ? Math.max(S.shown || 0, PAGE) : PAGE);
-  $('#list').innerHTML = shownList.slice(0, S.shown).map(item).join('') || '<p style="padding:24px;opacity:.6">Không có câu nào.</p>';
+  drawList();
   sentinel();
-  $('#chips').innerHTML = chipsHtml();
-  $('#count').textContent = `${shownList.length} câu`;
+  $('#count').textContent = countLine(shownList.length);
 }
+addEventListener('resize', () => {
+  const n = colN();
+  if (n !== lastColN) { lastColN = n; renderList(true); }
+});
+
 function toast(msg) {
   const t = $('#toast'); if (!t) return;
   t.textContent = msg; t.setAttribute('data-show', '');
@@ -116,7 +166,6 @@ async function copy(id, el) {
 // ---------- sheets ----------
 function openSheet(s) { S.sheet = s; renderSheet(); }
 function closeSheet() { S.sheet = null; if ($('#sheet')) $('#sheet').innerHTML = ''; }
-const allTags = () => [...new Set(S.quotes.flatMap((q) => q.tags))];
 const head = (title) => `<div class="sh-head"><h3>${title}</h3><button class="x" data-act="close" aria-label="Đóng">✕</button></div>`;
 const peek = (x) => `<p class="peek">${esc(x.text.slice(0, 120))}${x.text.length > 120 ? '…' : ''}</p>`;
 const ICO = {
@@ -128,23 +177,18 @@ function renderSheet() {
   const s = S.sheet, x = s.id && byId(s.id);
   let body = '';
   if (s.type === 'menu') body = `${head('Tuỳ chọn')}${peek(x)}
-    <div class="acts"><button class="act" data-act="edit" data-id="${esc(x.id)}">${ICO.edit}<span>Sửa<small>Chữ, collection, tag</small></span></button>
+    <div class="acts"><button class="act" data-act="edit" data-id="${esc(x.id)}">${ICO.edit}<span>Sửa<small>Chữ, collection</small></span></button>
     <button class="act" data-act="split" data-id="${esc(x.id)}">${ICO.split}<span>Tách<small>Chia thành nhiều câu</small></span></button>
     <button class="act danger" data-act="del" data-id="${esc(x.id)}">${ICO.del}<span>Xoá</span></button></div>`;
   if (s.type === 'edit' || s.type === 'add') {
     // Inbox is always offered; the server creates it on first use.
     const names = [...new Set([...S.collections.map((c) => c.name), 'Inbox'])];
-    const sugg = allTags().filter((t) => !s.tags.includes(t)).slice(0, 8);
     body = `${head(s.type === 'add' ? 'Thêm câu mới' : 'Sửa câu')}
     <label class="lbl" for="f-text">Nội dung</label>
     <textarea id="f-text" placeholder="Dán hoặc gõ câu…">${esc(s.text)}</textarea>
     <div class="lbl">Collection</div>
     <div class="pick">${names.map((c) => `<button class="pc" data-act="pickcol" data-col="${esc(c)}" ${!s.newCol && c === s.col ? 'data-on' : ''}>${esc(c)}</button>`).join('')}
       ${s.newCol ? `<input id="f-newcol" class="pc-in" placeholder="Tên collection mới" value="${esc(s.newColName)}">` : '<button class="pc pc-new" data-act="newcol">+ Mới</button>'}</div>
-    <label class="lbl" for="f-tag">Tag</label>
-    <div class="tagbox">${s.tags.map((t) => `<span class="tg">#${esc(t)}<button data-act="untag" data-tag="${esc(t)}" aria-label="Bỏ tag ${esc(t)}">✕</button></span>`).join('')}
-      <input id="f-tag" placeholder="${s.tags.length ? '' : 'gõ tag rồi Enter'}" autocomplete="off"></div>
-    ${sugg.length ? `<div class="sugg">${sugg.map((t) => `<button data-act="addtag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="ghost" data-act="close">Huỷ</button><button class="primary" data-act="save">Lưu</button></div>`;
   }
   if (s.type === 'split') {
@@ -163,14 +207,9 @@ function renderSheet() {
 }
 // Edit textarea auto-grows to its content (capped by CSS max-height).
 function grow(ta) { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
-function addTag(raw) {
-  const t = raw.trim().replace(/^#+/, '').toLowerCase();
-  if (t && !S.sheet.tags.includes(t)) S.sheet.tags.push(t);
-  S.sheet.focus = '#f-tag'; renderSheet();
-}
 function editState(type, x) {
   const col = x ? colName(x.collection_id) : S.col === 'all' ? 'Inbox' : colName(+S.col);
-  return { type, id: x?.id, text: x?.text || '', col, tags: x ? [...x.tags] : [], newCol: false, newColName: '' };
+  return { type, id: x?.id, text: x?.text || '', col, newCol: false, newColName: '' };
 }
 function pieceTexts(s) {
   const out = [[]];
@@ -180,12 +219,12 @@ function pieceTexts(s) {
 
 // ---------- actions ----------
 async function save() {
-  const sh = S.sheet, pending = $('#f-tag')?.value; if (pending) addTag(pending);
+  const sh = S.sheet;
   const text = sh.text.trim(); if (!text) { $('#f-text').focus(); return; }
   const existing = !sh.newCol && S.collections.find((c) => c.name === sh.col);
   const name = sh.newCol ? sh.newColName.trim() : sh.col;
   if (!existing && !name) { $('#f-newcol')?.focus(); return; }
-  const body = { text, tags: [...sh.tags], ...(existing ? { collection_id: existing.id } : { collection_name: name }) };
+  const body = { text, ...(existing ? { collection_id: existing.id } : { collection_name: name }) };
   const q = sh.type === 'add' ? await api('POST', '/api/quotes', body) : await api('PATCH', `/api/quotes/${encodeURIComponent(sh.id)}`, body);
   if (!S.collections.some((c) => c.id === q.collection_id)) {
     S.collections.push({ id: q.collection_id, name });
@@ -193,12 +232,14 @@ async function save() {
   }
   if (sh.type === 'add') S.quotes.unshift(q);
   else S.quotes[S.quotes.findIndex((x) => x.id === sh.id)] = q;
+  fillFold(q);
   closeSheet(); renderList(true); toast('Đã lưu');
 }
 async function doSplit() {
   const s = S.sheet;
   const { quotes } = await api('POST', `/api/quotes/${encodeURIComponent(s.id)}/split`, { pieces: pieceTexts(s) });
   S.quotes.splice(S.quotes.findIndex((q) => q.id === s.id), 1, ...quotes);
+  quotes.forEach(fillFold);
   closeSheet(); renderList(true); toast(`Đã tách thành ${quotes.length} câu`);
 }
 async function doDelete(id) {
@@ -245,10 +286,8 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'f-newcol') S.sheet.newColName = e.target.value;
 });
 document.addEventListener('keydown', (e) => {
-  if (e.target.id === 'f-tag') {
-    if (['Enter', ',', ' '].includes(e.key)) { e.preventDefault(); addTag(e.target.value); }
-    else if (e.key === 'Backspace' && !e.target.value && S.sheet.tags.length) { S.sheet.tags.pop(); S.sheet.focus = '#f-tag'; renderSheet(); }
-  }
+  // touch: Enter in search closes the keyboard
+  if (e.target.classList.contains('search') && e.key === 'Enter' && matchMedia('(pointer:coarse)').matches) e.target.blur();
   if (e.key === 'Escape' && S.sheet) closeSheet();
 }, true);
 // Desktop: mouse wheel and drag scroll the chip row (touch already swipes it natively).
@@ -274,15 +313,13 @@ document.addEventListener('click', (e) => {
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'copy') copy(id, t);
   else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(true); }
-  else if (a === 'col') { if (dragged) return; S.col = t.dataset.col; renderList(); }
+  else if (a === 'col') { if (dragged) return; S.col = t.dataset.col; renderList(); renderChips(); }
   else if (a === 'sync') run(() => doSync(t));
   else if (a === 'menu') openSheet({ type: 'menu', id });
   else if (a === 'edit') openSheet(editState('edit', byId(id)));
   else if (a === 'add') openSheet(editState('add'));
   else if (a === 'pickcol') { S.sheet.col = t.dataset.col; S.sheet.newCol = false; renderSheet(); }
   else if (a === 'newcol') { S.sheet.newCol = true; S.sheet.focus = '#f-newcol'; renderSheet(); }
-  else if (a === 'untag') { S.sheet.tags = S.sheet.tags.filter((g) => g !== t.dataset.tag); renderSheet(); }
-  else if (a === 'addtag') addTag(t.dataset.tag);
   else if (a === 'del') openSheet({ type: 'del', id });
   else if (a === 'split') {
     const x = byId(id);
@@ -293,6 +330,7 @@ document.addEventListener('click', (e) => {
   }
   else if (a === 'cut') { S.sheet.cuts[+t.dataset.i] ^= 1; renderSheet(); }
   else if (a === 'close') closeSheet();
+  else if (a === 'clearq') { S.q = ''; const si = $('.search'); if (si) si.value = ''; renderList(); }
   else if (a === 'save' || a === 'dosplit' || a === 'dodel') {
     if (t.disabled) return;
     t.disabled = true;
