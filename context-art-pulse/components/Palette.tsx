@@ -116,16 +116,19 @@ export default function Palette({ open, mode, onMode, onClose, store, selection,
     <dialog ref={dialogRef} className={'palette-dlg' + (mode === 'commands' ? ' cmds' : '')}
       onCancel={(e) => { e.preventDefault(); closeDialog(); }}
       onClick={(e) => { if (e.target === dialogRef.current) closeDialog(); }}>
-      <input
-        ref={inputRef}
-        className="palette-input"
-        placeholder={mode === 'commands' ? 'Lệnh' : 'Tìm'}
-        aria-label={mode === 'commands' ? 'Lệnh' : 'Tìm'}
-        autoComplete="off"
-        value={query}
-        onChange={onInput}
-        onKeyDown={onKeyDown}
-      />
+      <div className="palette-bar">
+        <input
+          ref={inputRef}
+          className="palette-input"
+          placeholder={mode === 'commands' ? 'Lệnh' : 'Tìm'}
+          aria-label={mode === 'commands' ? 'Lệnh' : 'Tìm'}
+          autoComplete="off"
+          value={query}
+          onChange={onInput}
+          onKeyDown={onKeyDown}
+        />
+        <button type="button" className="palette-close" onClick={closeDialog}>Huỷ</button>
+      </div>
       <div className="palette-results">
         {mode === 'search' && !query.trim() && results.length === 0 && <div className="palette-empty">Gõ &gt; để mở lệnh</div>}
         {results.map((r, i) => (

@@ -1,4 +1,4 @@
-.dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 16px 120px; max-width: 760px; }
+.dt { display: flex; flex-direction: column; gap: 18px; padding: 8px 4px 120px; max-width: 760px; }
 .dt-head { display: flex; align-items: flex-start; gap: 12px; padding: 0 16px; }
 .dt-head .dt-title { flex: 1; min-width: 0; }
 .dt-lock { flex: none; margin-block-start: 2px; color: var(--dim); }
@@ -32,7 +32,7 @@
 .dt-pill-x { display: inline-grid; place-items: center; min-width: 44px; height: 44px; color: var(--dim); font-size: 16px; line-height: 1; border-radius: 999px; transition: color var(--t); }
 .dt-pill-x:hover { color: var(--text); }
 
-.dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 15px; line-height: 1.5; padding: 8px 0; }
+.dt-note { width: 100%; min-height: 140px; border: 0; background: transparent; color: inherit; resize: vertical; font-family: var(--sans); font-size: 16px; line-height: 1.5; padding: 8px 0; }
 
 .dt-log { padding: 0; border-bottom: none; }
 .dt-log-date { color: var(--dim); width: 88px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
@@ -55,7 +55,7 @@
 
 @media (prefers-reduced-motion: reduce) { .dt-row, .dt-section { transition: none; } }
 
-.dt textarea { resize: none; field-sizing: content; min-height: 4lh; line-height: 1.55; }
+.dt textarea { resize: none; field-sizing: content; min-height: 4lh; line-height: 1.55; font-size: 16px; }
 
 .dt-tag { gap: 6px; }
 .dt-tag .dt-x { color: var(--dim); font-size: 15px; line-height: 1; opacity: .6; transition: opacity var(--t); }

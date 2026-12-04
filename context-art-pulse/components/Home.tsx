@@ -31,10 +31,10 @@ export default function Home({
       <header className="topbar">
         <b className="brand">art-pulse</b>
         <span className="tools">
-          <button type="button" className={'icon round lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label={unlocked ? 'Khoá' : 'Mở khoá'}>{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
-          <button type="button" className="icon round" onClick={onPalette} aria-label="Tìm kiếm"><SearchIcon /></button>
-          <button type="button" className="icon round" onClick={onCommands} aria-label="Lệnh"><MoreIcon /></button>
-          <button type="button" className="icon round plus" onClick={onAdd} aria-label="Thêm mục"><PlusIcon /></button>
+          <button type="button" className={'icon hb lock' + (unlocked ? ' open' : '')} onClick={onLock} aria-label={unlocked ? 'Khoá' : 'Mở khoá'}>{unlocked ? <UnlockIcon /> : <LockIcon />}</button>
+          <button type="button" className="icon hb" onClick={onPalette} aria-label="Tìm kiếm"><SearchIcon /></button>
+          <button type="button" className="icon hb" onClick={onCommands} aria-label="Lệnh"><MoreIcon /></button>
+          <button type="button" className="icon hb plus" onClick={onAdd} aria-label="Thêm mục"><PlusIcon /></button>
         </span>
       </header>
       <div className="scoperow"><Scope /></div>

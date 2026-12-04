@@ -233,7 +233,7 @@ export default function App() {
   const search = () => setPalette('search');
 
   return (
-    <div className={'app' + (which === 'review' || which === 'stats' ? ' wide' : '')} data-view={dataView}>
+    <div className={'app' + (which === 'review' || which === 'stats' ? ' wide' : '') + (picked.size ? ' selbar' : '')} data-view={dataView}>
       <RegisterSW />
       <Sidebar counts={view.counts} filters={view.filters} active={which} unlocked={mode.unlocked}
         onOpen={openList} onAdd={addAny} onPalette={search} onCommands={() => setPalette('commands')} onLock={onLock}

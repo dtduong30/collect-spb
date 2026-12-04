@@ -7,4 +7,8 @@
 .sb-x { min-width: 44px; height: 44px; font-size: 22px; }
 .sb-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 @keyframes sb-up { from { transform: translateY(100%); } }
-@media (min-width: 900px) { .sb-bar { left: 210px; } }
+@media (min-width: 900px) { .sb-bar { left: var(--side-w); } }
+/* phone: the bar sits over the list bottom, so give the list room for it (bar ≈ 174px + safe area) */
+@media (max-width: 899.98px) {
+  .app.selbar .lst { padding-bottom: calc(184px + env(safe-area-inset-bottom)); }
+}

@@ -18,8 +18,15 @@
   background: rgba(10,12,15,.75);
 }
 
+.palette-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .palette-input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 12px 16px;
   background: var(--bg);
   border: 1px solid var(--line);
@@ -30,6 +37,23 @@
   outline: none;
   box-sizing: border-box;
 }
+
+/* hidden on desktop; phones show it (full-screen palette) so Tìm can be dismissed */
+.palette-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  color: var(--text);
+  font: 500 15px/1 var(--sans);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.palette-close:active { opacity: 0.6; }
 
 .palette-input::placeholder {
   color: var(--dim);
@@ -96,6 +120,8 @@
     transform: none;
     padding-top: env(safe-area-inset-top);
   }
+  .palette-bar { padding: 8px; }
+  .palette-close { display: inline-flex; }
   .palette-results { max-height: none; }
   /* Lệnh: bottom sheet, thumb reach, no keyboard */
   .palette-dlg.cmds {

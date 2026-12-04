@@ -48,7 +48,9 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, star
         kind.current = i < 0 ? 0 : i;
         if (tabs.current) tabs.current.selected = kind.current;
       });
-      requestAnimationFrame(() => input.current?.focus());
+      // focus synchronously right after showModal: iOS only raises the keyboard for a focus change
+      // inside the same gesture as the element that triggered it; the body renders before this effect
+      input.current?.focus();
     } else if (!open && d.open) d.close();
   }, [open]);
 

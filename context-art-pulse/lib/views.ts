@@ -114,6 +114,18 @@ export function diary(s: Store, vis: (it: Item) => boolean): DiaryGroup[] {
       groups.get(month)!.push({ log, item });
     }
   }
+  // newest rows first within each month (watchedOn desc, then id desc, string compare);
+  // the undated '' group keeps its current order
+  for (const month of groups.keys()) {
+    const rows = groups.get(month)!;
+    if (month !== '') {
+      rows.sort((a, b) => {
+        const c = b.log!.watchedOn.localeCompare(a.log!.watchedOn);
+        if (c !== 0) return c;
+        return b.log!.id.localeCompare(a.log!.id);
+      });
+    }
+  }
   // month desc; the undated '' group last
   const months = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : b.localeCompare(a)));
   return months.map((month) => ({ month, rows: groups.get(month)! }));

@@ -18,6 +18,7 @@
   --sk-acc: var(--accent); --sk-soft: #7a3d00; --sk-sh: 5px 6px 0 var(--accent);
   --sk-pri: var(--accent); --sk-pri-ink: var(--on-accent); --sk-on-pri: var(--on-accent);
   --sk-bw: 2.4px; --sk-r: 12px;
+  --side-w: 232px;
 }
 
 * { box-sizing: border-box; }
@@ -54,6 +55,12 @@ h1, h2 { margin: 0; }
 .chip.on { color: var(--accent); border-color: var(--accent); background: rgba(255, 128, 0, .1); }
 .chip.more { color: var(--text); border-style: dashed; font-family: var(--mono); font-size: 12px; }
 
+/* phone: keep tap targets ≥ 44px (like the detail chips) */
+@media (max-width: 899.98px) {
+  .pill { min-height: 44px; }
+  .chip { min-height: 44px; }
+}
+
 /* ---------- layout ---------- */
 .app { height: 100dvh; display: grid; }
 .app > section, .side { min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
@@ -70,6 +77,8 @@ h1, h2 { margin: 0; }
 .icon.hb:active { background: var(--panel); }
 .icon.hb.accent { color: var(--accent); }
 .icon.hb.accent svg { stroke-width: 2.2; }
+/* + keeps its dark ink on the accent fill even when it borrows the plain .hb shape */
+.icon.hb.plus { color: var(--on-accent); }
 .detail .bar .im-trigger { margin-left: auto; }
 .dt-tools { display: none; }
 .copy-btn { flex: none; width: 44px; border-radius: 50%; color: var(--dim); }
@@ -89,7 +98,7 @@ h1, h2 { margin: 0; }
 
 /* desktop: sidebar | list | detail */
 @media (min-width: 900px) {
-  .app { grid-template-columns: 232px 330px 1fr; }
+  .app { grid-template-columns: var(--side-w) 330px 1fr; }
   .home, .nav-back { display: none !important; }
   .list { border-right: 1px solid var(--line); }
   .detail .bar { min-height: 24px; }
@@ -161,8 +170,8 @@ h1, h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .seg::before, .seg button { transition: none; } }
 
 /* iPhone home */
-.home { padding: calc(env(safe-area-inset-top) + 8px) 16px 24px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+.home { padding: calc(env(safe-area-inset-top) + 8px) 20px 24px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 48px; } /* .home already pads the safe area + 8px: 56px below the notch, like the list bars */
 .topbar .brand { font-size: 24px; letter-spacing: -.02em; }
 .home > .pill { margin: 4px 0 12px; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 20px; }
@@ -173,7 +182,7 @@ h1, h2 { margin: 0; }
 .tile .lbl { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 .tile.big { grid-column: span 2; }
 .tile.big .num { font-size: 52px; color: var(--accent); }
-.home .row { padding: 10px 2px; }
+.home .row { padding: 10px 0; }
 
 /* ⌘K → Tag */
 .tagsheet { width: min(440px, calc(100% - 32px)); padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); align-self: start; margin-top: 18vh; }
