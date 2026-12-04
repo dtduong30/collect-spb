@@ -251,12 +251,30 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && S.sheet) closeSheet();
 }, true);
+// Desktop: mouse wheel and drag scroll the chip row (touch already swipes it natively).
+let drag = null, dragged = false;
+document.addEventListener('pointerdown', (e) => {
+  dragged = false;
+  const c = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('.chips');
+  drag = c ? { c, x: e.clientX, left: c.scrollLeft } : null;
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 4) dragged = true;
+  if (dragged) drag.c.scrollLeft = drag.left - dx;
+});
+document.addEventListener('pointerup', () => { drag = null; });
+document.addEventListener('wheel', (e) => {
+  const c = e.target.closest?.('.chips');
+  if (c && !e.deltaX && e.deltaY) { c.scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]'); if (!t || !$('#stage').contains(t)) return;
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'copy') copy(id, t);
   else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(true); }
-  else if (a === 'col') { S.col = t.dataset.col; renderList(); }
+  else if (a === 'col') { if (dragged) return; S.col = t.dataset.col; renderList(); }
   else if (a === 'sync') run(() => doSync(t));
   else if (a === 'menu') openSheet({ type: 'menu', id });
   else if (a === 'edit') openSheet(editState('edit', byId(id)));

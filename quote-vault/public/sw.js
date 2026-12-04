@@ -1,5 +1,5 @@
 // Bump VERSION to invalidate the cached shell.
-const VERSION = 'qv-3';
+const VERSION = 'qv-4';
 const SHELL = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
