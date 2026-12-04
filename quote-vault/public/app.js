@@ -1,7 +1,7 @@
 // quote-vault client. Port of the approved prototype (Paper / adaptive pill / glass sheets).
-import { esc, fold, tokens, matches, highlight } from './text.js';
+import { esc, fold, tokens, matches, highlight, splitParts } from './text.js';
 
-const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null, opener: null, openerId: null };
+const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null, opener: null, openerId: null, guildId: null, pendingDelete: null };
 const $ = (s) => document.querySelector(s);
 const colName = (id) => S.collections.find((c) => c.id === id)?.name ?? '';
 const byId = (id) => S.quotes.find((q) => q.id === id);
@@ -39,6 +39,8 @@ async function load() {
   const data = await api('GET', '/api/quotes');
   S.collections = data.collections;
   S.quotes = data.quotes;
+  if (S.pendingDelete) S.quotes = S.quotes.filter((q) => q.id !== S.pendingDelete.quote.id);
+  S.guildId = data.guild_id ?? null;
   S.quotes.forEach(fillFold);
   if (!$('#list')) mountShell();
   renderChips(); renderList(true);
@@ -149,10 +151,18 @@ addEventListener('resize', () => {
   if (n !== lastColN) { lastColN = n; renderList(true); }
 });
 
-function toast(msg) {
+function toast(msg, { action = false, duration = 1400 } = {}) {
   const t = $('#toast'); if (!t) return;
-  t.textContent = msg; t.setAttribute('data-show', '');
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.removeAttribute('data-show'), 1400);
+  if (action) {
+    t.innerHTML = msg;
+    t.style.pointerEvents = 'auto';
+  } else {
+    t.textContent = msg;
+    t.style.pointerEvents = 'none';
+  }
+  t.setAttribute('data-show', '');
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => { t.removeAttribute('data-show'); t.style.pointerEvents = 'none'; }, duration);
 }
 async function copy(id, el) {
   const x = byId(id);
@@ -190,14 +200,26 @@ const ICO = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
   split: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/></svg>',
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>',
 };
 function renderSheet() {
   const s = S.sheet, x = s.id && byId(s.id);
   let body = '';
-  if (s.type === 'menu') body = `${head('Tuỳ chọn')}${peek(x)}
-    <div class="acts"><button class="act" data-act="edit" data-id="${esc(x.id)}">${ICO.edit}<span>Sửa<small>Chữ, collection</small></span></button>
+  if (s.type === 'menu') {
+    let extra = '';
+    if (x) {
+      const d = x.source_at ? new Date(x.source_at) : null;
+      const dateStr = d && !isNaN(d.getTime()) ? d.toLocaleDateString('vi-VN') : '';
+      const parts = [dateStr, x.author ? esc(x.author) : ''].filter(Boolean);
+      if (parts.length) extra += `<p class="meta">Lưu ${parts.join(' · ')}</p>`;
+      if (x.channel_id && S.guildId) {
+        extra += `<a class="act" href="https://discord.com/channels/${esc(S.guildId)}/${esc(x.channel_id)}/${esc(x.id)}" target="_blank" rel="noopener">${ICO.ext}<span>Mở trên Discord</span></a>`;
+      }
+    }
+    body = `${head('Tuỳ chọn')}${peek(x)}${extra}<div class="acts"><button class="act" data-act="edit" data-id="${esc(x.id)}">${ICO.edit}<span>Sửa<small>Chữ, collection</small></span></button>
     <button class="act" data-act="split" data-id="${esc(x.id)}">${ICO.split}<span>Tách<small>Chia thành nhiều câu</small></span></button>
     <button class="act danger" data-act="del" data-id="${esc(x.id)}">${ICO.del}<span>Xoá</span></button></div>`;
+  }
   if (s.type === 'edit' || s.type === 'add') {
     // Inbox is always offered; the server creates it on first use.
     const names = [...new Set([...S.collections.map((c) => c.name), 'Inbox'])];
@@ -215,8 +237,6 @@ function renderSheet() {
       + s.parts.map((p, i) => `<div class="seg">${esc(p)}</div>` + (i < s.parts.length - 1 ? `<button class="cut" data-act="cut" data-i="${i}" ${s.cuts[i] ? 'data-on' : ''}>${s.cuts[i] ? '✂ cắt tại đây' : 'nối liền'}</button>` : '')).join('')
       + `<div class="row"><button class="ghost" data-act="close">Huỷ</button><button class="primary" data-act="dosplit" ${pieces.length < 2 ? 'disabled' : ''}>Tách thành ${pieces.length} câu</button></div>`;
   }
-  if (s.type === 'del') body = `${head('Xoá câu này?')}${peek(x)}<p class="warn">Không hoàn tác được.</p>
-    <div class="row"><button class="ghost" data-act="close">Huỷ</button><button class="primary danger-fill" data-act="dodel" data-id="${esc(x.id)}">Xoá</button></div>`;
   const open = $('#sheet .sheet');
   const fresh = !open || open.dataset.type !== s.type; // in-place re-renders (pick a collection) keep the keyboard down
   if (open) open.innerHTML = body; // re-render in place: no re-animation
@@ -268,9 +288,32 @@ async function doSplit() {
   closeSheet(); renderList(true); toast(`Đã tách thành ${quotes.length} câu`);
 }
 async function doDelete(id) {
-  await api('DELETE', `/api/quotes/${encodeURIComponent(id)}`);
-  S.quotes = S.quotes.filter((q) => q.id !== id);
-  closeSheet(); renderList(true); toast('Đã xoá');
+  const x = byId(id);
+  const idx = S.quotes.findIndex((q) => q.id === id);
+  if (idx === -1) return;
+  if (S.pendingDelete) flushPendingDelete();
+  const p = S.pendingDelete = { quote: x, index: idx, timer: null };
+  S.quotes.splice(idx, 1);
+  closeSheet();
+  renderList(true);
+  toast('Đã xoá <button data-act="undo">Hoàn tác</button>', { action: true, duration: 5000 });
+  p.timer = setTimeout(async () => {
+    if (S.pendingDelete === p) S.pendingDelete = null; // a later delete or undo must not see this one
+    try {
+      await api('DELETE', `/api/quotes/${encodeURIComponent(id)}`);
+    } catch (e) {
+      if (e instanceof AuthError) return;
+      if (!S.quotes.some((q) => q.id === p.quote.id)) { S.quotes.splice(Math.min(p.index, S.quotes.length), 0, p.quote); renderList(true); }
+      toast('Lỗi, thử lại');
+    }
+  }, 5000);
+}
+function flushPendingDelete() {
+  if (!S.pendingDelete) return;
+  clearTimeout(S.pendingDelete.timer);
+  const { quote } = S.pendingDelete;
+  run(() => api('DELETE', `/api/quotes/${encodeURIComponent(quote.id)}`));
+  S.pendingDelete = null;
 }
 async function doSync(btn) {
   if (btn.hasAttribute('data-busy')) return;
@@ -432,25 +475,40 @@ document.addEventListener('click', (e) => {
   else if (a === 'add') openSheet(editState('add'), t);
   else if (a === 'pickcol') { S.sheet.col = t.dataset.col; S.sheet.newCol = false; renderSheet(); }
   else if (a === 'newcol') { S.sheet.newCol = true; S.sheet.focus = '#f-newcol'; renderSheet(); }
-  else if (a === 'del') openSheet({ type: 'del', id }, t);
+  else if (a === 'del') doDelete(id);
   else if (a === 'split') {
     const x = byId(id);
-    let parts = x.text.split(/\n\s*\n/); if (parts.length < 2) parts = x.text.split('\n');
-    parts = parts.map((p) => p.trim()).filter(Boolean);
+    const { parts, mode } = splitParts(x.text);
     if (parts.length < 2) { toast('Câu này chỉ có 1 đoạn'); return; }
-    openSheet({ type: 'split', id, parts, cuts: parts.slice(1).map(() => true) });
+    openSheet({ type: 'split', id, parts, mode, cuts: parts.slice(1).map(() => mode !== 'sentence') });
   }
   else if (a === 'cut') { S.sheet.cuts[+t.dataset.i] ^= 1; renderSheet(); }
   else if (a === 'close') closeSheet();
   else if (a === 'clearq') { S.q = ''; const si = $('.search'); if (si) si.value = ''; renderList(); }
-  else if (a === 'save' || a === 'dosplit' || a === 'dodel') {
+  else if (a === 'undo') {
+    if (!S.pendingDelete) return;
+    clearTimeout(S.pendingDelete.timer);
+    const q = S.pendingDelete.quote;
+    const idx = Math.min(S.pendingDelete.index, S.quotes.length);
+    if (!S.quotes.some((qq) => qq.id === q.id)) {
+      S.quotes.splice(idx, 0, q);
+      renderList(true);
+    }
+    S.pendingDelete = null;
+    const to = $('#toast');
+    if (to) { to.removeAttribute('data-show'); to.style.pointerEvents = 'none'; }
+  }
+  else if (a === 'save' || a === 'dosplit') {
     if (t.disabled) return;
     t.disabled = true;
-    run(() => (a === 'save' ? save() : a === 'dosplit' ? doSplit() : doDelete(id))).finally(() => { t.disabled = false; });
+    run(() => (a === 'save' ? save() : doSplit())).finally(() => { t.disabled = false; });
   }
 });
 
 navigator.serviceWorker?.register('/sw.js').catch((e) => console.warn('sw', e));
+// Flush a pending delete if the page is hidden/unloaded during the undo window.
+addEventListener('pagehide', () => { if (S.pendingDelete) flushPendingDelete(); });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.pendingDelete) flushPendingDelete(); });
 load().catch((e) => {
   if (e instanceof AuthError) return;
   console.warn(e);

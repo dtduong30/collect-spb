@@ -63,3 +63,13 @@ test('split', async () => {
   assert.equal(ok.status, 200);
   assert.equal(ok.json.quotes.length, 2);
 });
+
+test('list returns guild_id and channel_id', async () => {
+  const env = mkEnv();
+  env.GUILD_ID = 'g1';
+  const c = await cookie();
+  await call(env, 'POST', '/api/quotes', { text: 'hi' }, c);
+  const json = (await call(env, 'GET', '/api/quotes', undefined, c)).json;
+  assert.equal(json.guild_id, 'g1');
+  assert.equal(json.quotes[0].channel_id, null);
+});

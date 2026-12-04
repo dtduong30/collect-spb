@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fold, tokens, matches, highlight } from '../public/text.js';
+import { fold, tokens, matches, highlight, splitParts } from '../public/text.js';
 
 test('fold strips Vietnamese marks, keeps length', () => {
   assert.equal(fold('Người ĐÀ nẵng'), 'nguoi da nang');
@@ -19,4 +19,11 @@ test('highlight wraps original chars and escapes HTML', () => {
   assert.equal(highlight('a<b>c', tokens('b')), 'a&lt;<mark>b</mark>&gt;c');
   assert.equal(highlight('aaa', tokens('a aa')), '<mark>aaa</mark>');
   assert.equal(highlight('x (y*', tokens('(y*')), 'x <mark>(y*</mark>');
+});
+
+test('splitParts', () => {
+  assert.deepEqual(splitParts('a\n\nb'), { parts: ['a', 'b'], mode: 'para' });
+  assert.deepEqual(splitParts('a\nb'), { parts: ['a', 'b'], mode: 'line' });
+  assert.deepEqual(splitParts('Một câu. Hai câu! Ba?'), { parts: ['Một câu.', 'Hai câu!', 'Ba?'], mode: 'sentence' });
+  assert.deepEqual(splitParts('một câu'), { parts: ['một câu'], mode: 'sentence' });
 });

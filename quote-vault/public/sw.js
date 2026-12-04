@@ -1,6 +1,6 @@
 // Bump VERSION to invalidate the cached shell.
-const VERSION = 'qv-4';
-const SHELL = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icon.svg'];
+const VERSION = 'qv-5';
+const SHELL = ['/', '/app.js', '/text.js', '/app.css', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

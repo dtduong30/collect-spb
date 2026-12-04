@@ -49,3 +49,13 @@ export function highlight(text, toks) {
   html += esc(src.slice(pos));
   return html;
 }
+// Split a quote: paragraphs, else lines, else sentences (first mode giving ≥ 2 parts).
+export function splitParts(text) {
+  const s = (text || '').trim();
+  if (!s) return { parts: [], mode: 'sentence' };
+  for (const [mode, re] of [['para', /\n\s*\n/], ['line', /\n/], ['sentence', /(?<=[.!?…])\s+/]]) {
+    const parts = s.split(re).map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) return { parts, mode };
+  }
+  return { parts: [s], mode: 'sentence' };
+}

@@ -48,7 +48,7 @@ async function api(request, env, path, ctx) {
     const defer = ctx ? (p) => ctx.waitUntil(p.catch((e) => console.error(e))) : undefined;
     return json(await sync(env, { defer }));
   }
-  if (path === '/api/quotes' && method === 'GET') return json(await listAll(db));
+  if (path === '/api/quotes' && method === 'GET') return json({ ...(await listAll(db)), guild_id: env.GUILD_ID ?? null });
 
   const m = /^\/api\/quotes(?:\/([^/]+)(\/split)?)?$/.exec(path);
   if (!m) return fail(404, 'not_found');
