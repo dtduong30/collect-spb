@@ -1,7 +1,7 @@
 // quote-vault client. Port of the approved prototype (Paper / adaptive pill / glass sheets).
 import { esc, fold, tokens, matches, highlight, splitParts } from './text.js';
 
-const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null, opener: null, openerId: null, guildId: null, pendingDelete: null };
+const S = { quotes: [], collections: [], q: '', col: 'all', expanded: new Set(), sheet: null, opener: null, openerId: null, guildId: null, pendingDelete: null, deleting: new Set() };
 const $ = (s) => document.querySelector(s);
 const colName = (id) => S.collections.find((c) => c.id === id)?.name ?? '';
 const byId = (id) => S.quotes.find((q) => q.id === id);
@@ -38,8 +38,7 @@ async function run(fn) {
 async function load() {
   const data = await api('GET', '/api/quotes');
   S.collections = data.collections;
-  S.quotes = data.quotes;
-  if (S.pendingDelete) S.quotes = S.quotes.filter((q) => q.id !== S.pendingDelete.quote.id);
+  S.quotes = data.quotes.filter((q) => !S.deleting.has(q.id));
   S.guildId = data.guild_id ?? null;
   S.quotes.forEach(fillFold);
   if (!$('#list')) mountShell();
@@ -55,6 +54,11 @@ function mountShell() {
     <main id="list"></main><div id="more" aria-hidden="true"></div>
     <div class="dock"><div class="chips" id="chips" role="group" aria-label="Collection"></div><div class="srow"><input class="search" type="search" placeholder="Tìm câu, chủ đề…" aria-label="Tìm" enterkeyhint="search" value="${esc(S.q)}"><kbd class="kbd" aria-hidden="true">/</kbd><button class="add" data-act="add" aria-label="Thêm câu">+</button></div></div>
     <div class="toast" id="toast" role="status"></div><div id="sheet"></div>`;
+  // Desktop: mouse wheel scrolls the chip row (touch already swipes it natively).
+  // #chips survives renderChips(), so the listener lives for the shell's lifetime.
+  $('#chips').addEventListener('wheel', (e) => {
+    if (!e.deltaX && e.deltaY) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
 }
 function showLogin() {
   S.sheet = null;
@@ -123,6 +127,7 @@ function drawList() {
   $('#list').innerHTML = cols.map((c) => `<div class="colm">${c.join('')}</div>`).join('');
 }
 function emptyHtml() {
+  if (S.loadError) return '<div class="empty">Không tải được<button data-act="retry">Thử lại</button></div>';
   if (!S.quotes.length) return '<div class="empty">Chưa có câu nào</div>';
   const q = S.q.trim();
   if (!q) return '<div class="empty">Không có câu nào</div>';
@@ -145,14 +150,26 @@ function renderList(keep = false) {
   drawList();
   sentinel();
   $('#count').textContent = countLine(shownList.length);
+  if (!keep) scrollTo(0, 0);
 }
 addEventListener('resize', () => {
   const n = colN();
   if (n !== lastColN) { lastColN = n; renderList(true); }
 });
 
+const UNDO_TOAST_HTML = 'Đã xoá <button data-act="undo">Hoàn tác</button>';
 function toast(msg, { action = false, duration = 1400 } = {}) {
   const t = $('#toast'); if (!t) return;
+  // While a delete is pending, a plain toast must not replace the undo toast.
+  // If the undo toast is showing, put the plain message in place of the "Đã xoá" text
+  // for 1.4 s and restore "Đã xoá", keeping the button and the 5 s timing.
+  if (!action && S.pendingDelete && t.hasAttribute('data-show') && t.querySelector('[data-act="undo"]')) {
+    t.innerHTML = esc(msg) + ' <button data-act="undo">Hoàn tác</button>';
+    clearTimeout(t._undoRestore);
+    t._undoRestore = setTimeout(() => { if (S.pendingDelete) t.innerHTML = UNDO_TOAST_HTML; }, 1400);
+    return;
+  }
+  clearTimeout(t._undoRestore);
   if (action) {
     t.innerHTML = msg;
     t.style.pointerEvents = 'auto';
@@ -191,8 +208,11 @@ function closeSheet() {
     const card = document.querySelector(`.item[data-id="${CSS.escape(opId)}"]`);
     if (card) { card.focus({ preventScroll: true }); return; }
   }
-  const search = $('.search');
-  if (search) search.focus();
+  // On touch, focusing the search would open the iPhone keyboard.
+  if (!matchMedia('(pointer:coarse)').matches) {
+    const search = $('.search');
+    if (search) search.focus();
+  }
 }
 const head = (title) => `<div class="sh-head"><h3 id="sh-title">${title}</h3><button class="x" data-act="close" aria-label="Đóng">✕</button></div>`;
 const peek = (x) => `<p class="peek">${esc(x.text.slice(0, 120))}${x.text.length > 120 ? '…' : ''}</p>`;
@@ -278,14 +298,32 @@ async function save() {
   if (sh.type === 'add') S.quotes.unshift(q);
   else S.quotes[S.quotes.findIndex((x) => x.id === sh.id)] = q;
   fillFold(q);
-  closeSheet(); renderList(true); toast('Đã lưu');
+  if (sh.type === 'add') {
+    renderList(true);
+  } else {
+    // P2: edit of an existing quote replaces that one card's element in place
+    // when its collection still matches the current filter; otherwise full re-render.
+    const toks = tokens(S.q);
+    const stillVisible = (S.col === 'all' || String(q.collection_id) === S.col) && (!toks.length || matches(foldCache.get(q.id) || '', toks));
+    if (stillVisible) {
+      const card = document.querySelector(`.item[data-id="${CSS.escape(q.id)}"]`);
+      if (card) {
+        const i = shownList.findIndex((x) => x.id === q.id);
+        if (i !== -1) shownList[i] = q;
+        card.outerHTML = item(q, toks);
+      }
+    } else {
+      renderList(true);
+    }
+  }
+  closeSheet(); toast('Đã lưu');
 }
 async function doSplit() {
   const s = S.sheet;
   const { quotes } = await api('POST', `/api/quotes/${encodeURIComponent(s.id)}/split`, { pieces: pieceTexts(s) });
   S.quotes.splice(S.quotes.findIndex((q) => q.id === s.id), 1, ...quotes);
   quotes.forEach(fillFold);
-  closeSheet(); renderList(true); toast(`Đã tách thành ${quotes.length} câu`);
+  renderList(true); closeSheet(); toast(`Đã tách thành ${quotes.length} câu`);
 }
 async function doDelete(id) {
   const x = byId(id);
@@ -294,26 +332,53 @@ async function doDelete(id) {
   if (S.pendingDelete) flushPendingDelete();
   const p = S.pendingDelete = { quote: x, index: idx, timer: null };
   S.quotes.splice(idx, 1);
+  // P2: remove that one card's element; keep shownList/S.shown consistent with the DOM.
+  // card i sits in column i % N: removing one card only keeps the order with a single column
+  if (colN() > 1) renderList(true);
+  else {
+    document.querySelector(`.item[data-id="${CSS.escape(id)}"]`)?.remove();
+    shownList = shownList.filter((x) => x.id !== id);
+    S.shown = Math.max(0, S.shown - 1);
+    $('#count').textContent = countLine(shownList.length);
+  }
   closeSheet();
-  renderList(true);
-  toast('Đã xoá <button data-act="undo">Hoàn tác</button>', { action: true, duration: 5000 });
-  p.timer = setTimeout(async () => {
-    if (S.pendingDelete === p) S.pendingDelete = null; // a later delete or undo must not see this one
-    try {
-      await api('DELETE', `/api/quotes/${encodeURIComponent(id)}`);
-    } catch (e) {
+  toast(UNDO_TOAST_HTML, { action: true, duration: 5000 });
+  p.timer = setTimeout(() => sendDelete(p), 5000);
+}
+// Shared by the timer path (5 s elapses) and the flush path (a second delete flushes
+// the first). Clears S.pendingDelete before the DELETE resolves and tracks the id in
+// S.deleting while the request is in flight; settles the quote on failure.
+function sendDelete(p) {
+  if (S.pendingDelete !== p) return; // a later delete or undo must not see this one
+  S.pendingDelete = null;
+  S.deleting.add(p.quote.id);
+  api('DELETE', `/api/quotes/${encodeURIComponent(p.quote.id)}`).then(
+    () => { S.deleting.delete(p.quote.id); },
+    (e) => {
+      S.deleting.delete(p.quote.id);
       if (e instanceof AuthError) return;
-      if (!S.quotes.some((q) => q.id === p.quote.id)) { S.quotes.splice(Math.min(p.index, S.quotes.length), 0, p.quote); renderList(true); }
-      toast('Lỗi, thử lại');
+      restoreDelete(p);
     }
-  }, 5000);
+  );
+}
+// Shared failure handler: put the quote back at its index and report, unless a load()
+// brought it back meanwhile.
+function restoreDelete(p) {
+  if (!S.quotes.some((q) => q.id === p.quote.id)) {
+    S.quotes.splice(Math.min(p.index, S.quotes.length), 0, p.quote);
+    fillFold(p.quote);
+    renderList(true);
+  }
+  toast('Lỗi, thử lại');
 }
 function flushPendingDelete() {
   if (!S.pendingDelete) return;
-  clearTimeout(S.pendingDelete.timer);
-  const { quote } = S.pendingDelete;
-  run(() => api('DELETE', `/api/quotes/${encodeURIComponent(quote.id)}`));
-  S.pendingDelete = null;
+  const p = S.pendingDelete;
+  clearTimeout(p.timer);
+  sendDelete(p);
+  // The undo toast is no longer useful once the DELETE is on its way.
+  const t = $('#toast');
+  if (t && t.hasAttribute('data-show')) { t.removeAttribute('data-show'); t.style.pointerEvents = 'none'; }
 }
 async function doSync(btn) {
   if (btn.hasAttribute('data-busy')) return;
@@ -325,7 +390,8 @@ async function doSync(btn) {
     const r = await api('POST', '/api/sync');
     await load();
     ok = true;
-    toast(r.added ? `✓ ${r.added} câu mới` : '✓ Đã cập nhật · không có câu mới');
+    const more = r.more ? ' · còn nữa, bấm lại' : '';
+    toast(r.added ? `✓ ${r.added} câu mới${more}` : `✓ Đã cập nhật · không có câu mới${more}`);
   } catch (err) {
     if (!(err instanceof AuthError)) toast('Đồng bộ lỗi, thử lại');
   } finally {
@@ -413,6 +479,14 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  // ── / focus ô tìm (chỉ khi không đang gõ và không có sheet mở)
+  if (e.key === '/' && !isTyping) {
+    e.preventDefault();
+    const s = $('.search');
+    if (s) { s.focus(); s.select(); }
+    return;
+  }
+
   // ── On a focused card ──────────────────────────────────────────
   const focusedCard = document.activeElement?.closest?.('.item');
   if (focusedCard) {
@@ -436,14 +510,6 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-
-  // ── Not typing, no sheet open ──────────────────────────────────
-  if (e.key === '/' && !isTyping) {
-    e.preventDefault();
-    const s = $('.search');
-    if (s) { s.focus(); s.select(); }
-    return;
-  }
 }, true);
 // Desktop: mouse wheel and drag scroll the chip row (touch already swipes it natively).
 let drag = null, dragged = false;
@@ -459,16 +525,30 @@ document.addEventListener('pointermove', (e) => {
   if (dragged) drag.c.scrollLeft = drag.left - dx;
 });
 document.addEventListener('pointerup', () => { drag = null; });
-document.addEventListener('wheel', (e) => {
-  const c = e.target.closest?.('.chips');
-  if (c && !e.deltaX && e.deltaY) { c.scrollLeft += e.deltaY; e.preventDefault(); }
-}, { passive: false });
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]'); if (!t || !$('#stage').contains(t)) return;
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'copy') copy(id, t);
-  else if (a === 'more') { S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderList(true); }
-  else if (a === 'col') { if (dragged) return; S.col = t.dataset.col; renderList(); renderChips(); }
+  else if (a === 'more') {
+    // P2: toggle .clamp and the button label on that one card only.
+    S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id);
+    const expanded = S.expanded.has(id);
+    const card = t.closest('.item');
+    card?.querySelector('.text')?.classList.toggle('clamp', !expanded);
+    t.textContent = expanded ? 'Thu gọn' : 'Xem thêm';
+  }
+  else if (a === 'col') {
+    if (dragged) return;
+    S.col = t.dataset.col;
+    renderList();
+    // U4: update data-on/aria-pressed on the existing chip buttons instead of
+    // rebuilding them with renderChips().
+    document.querySelectorAll('#chips .chip').forEach((b) => {
+      const on = b.dataset.col === S.col;
+      if (on) b.setAttribute('data-on', ''); else b.removeAttribute('data-on');
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
   else if (a === 'sync') run(() => doSync(t));
   else if (a === 'menu') openSheet({ type: 'menu', id }, t);
   else if (a === 'edit') openSheet(editState('edit', byId(id)), t);
@@ -485,6 +565,15 @@ document.addEventListener('click', (e) => {
   else if (a === 'cut') { S.sheet.cuts[+t.dataset.i] ^= 1; renderSheet(); }
   else if (a === 'close') closeSheet();
   else if (a === 'clearq') { S.q = ''; const si = $('.search'); if (si) si.value = ''; renderList(); }
+  else if (a === 'retry') {
+    S.loadError = false;
+    load().catch((e) => {
+      if (e instanceof AuthError) return;
+      console.warn(e);
+      S.loadError = true;
+      renderList(true);
+    });
+  }
   else if (a === 'undo') {
     if (!S.pendingDelete) return;
     clearTimeout(S.pendingDelete.timer);
@@ -492,11 +581,34 @@ document.addEventListener('click', (e) => {
     const idx = Math.min(S.pendingDelete.index, S.quotes.length);
     if (!S.quotes.some((qq) => qq.id === q.id)) {
       S.quotes.splice(idx, 0, q);
-      renderList(true);
+      fillFold(q);
     }
     S.pendingDelete = null;
+    // P2: undo — if one column (phone), insert the card element at its index;
+    // with more columns, full renderList(true) is acceptable.
     const to = $('#toast');
     if (to) { to.removeAttribute('data-show'); to.style.pointerEvents = 'none'; }
+    if (colN() === 1) {
+      shownList = visible();
+      const pos = shownList.findIndex((x) => x.id === q.id);
+      if (pos >= 0 && pos <= S.shown) {
+        const toks = tokens(S.q);
+        const colm = document.querySelector('#list .colm');
+        const ref = colm?.querySelectorAll('.item')[pos];
+        if (ref) ref.insertAdjacentHTML('beforebegin', item(q, toks));
+        else colm?.insertAdjacentHTML('beforeend', item(q, toks));
+        S.shown = Math.min(S.shown + 1, shownList.length);
+        $('#count').textContent = countLine(shownList.length);
+      } else if (pos >= 0) {
+        // Undone quote is beyond the drawn window: just update count.
+        $('#count').textContent = countLine(shownList.length);
+      } else {
+        // Undone quote is filtered out: full re-render to update count etc.
+        renderList(true);
+      }
+    } else {
+      renderList(true);
+    }
   }
   else if (a === 'save' || a === 'dosplit') {
     if (t.disabled) return;
@@ -506,11 +618,10 @@ document.addEventListener('click', (e) => {
 });
 
 navigator.serviceWorker?.register('/sw.js').catch((e) => console.warn('sw', e));
-// Flush a pending delete if the page is hidden/unloaded during the undo window.
-addEventListener('pagehide', () => { if (S.pendingDelete) flushPendingDelete(); });
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.pendingDelete) flushPendingDelete(); });
 load().catch((e) => {
   if (e instanceof AuthError) return;
   console.warn(e);
-  mountShell(); renderList(); toast('Lỗi, thử lại');
+  S.loadError = true;
+  if (!$('#list')) mountShell();
+  renderList();
 });
