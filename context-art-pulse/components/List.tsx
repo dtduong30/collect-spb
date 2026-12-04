@@ -9,6 +9,7 @@ import type { Item, Format, TagGroup, WatchLog } from '@/lib/types';
 import Stars from './Stars';
 import { GROUPS, GROUP_NAME, groupOf } from '@/lib/tagGroup';
 import { setTagGroup } from '@/lib/actions';
+import { isEditableKey, dialogOpen } from '@/lib/keyboard';
 import './List.css';
 
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
   which: 'later' | 'watching' | 'note' | { filter: string };
   selectedId?: string;
   onOpen(id: string): void;
+  /** desktop ↑/↓ navigation: open an item without adding a history entry per arrow */
+  onOpenReplace?(id: string): void;
   /** multi-select: ⌘/Ctrl/Shift-click on desktop, long-press on touch; once something is selected, taps toggle */
   selected?: Set<string>;
   onToggle?(id: string): void;
@@ -38,6 +41,7 @@ const Row = memo(function Row({ it, rating, current, picked, acts }: RowProps) {
       className={'row' + (dead ? ' lst-dead' : '') + (current ? ' current' : '') + (picked ? ' picked' : '')}
       aria-current={current ? 'true' : undefined}
       aria-pressed={picked}
+      data-id={it.id}
       onClick={(e) => acts.click(e, it.id)}
       onPointerDown={() => acts.down(it.id)} onPointerUp={acts.up} onPointerLeave={acts.up} onPointerCancel={acts.up}
       onContextMenu={(e) => { if (picked !== undefined) e.preventDefault(); }}
@@ -52,9 +56,9 @@ const sameWhich = (a: Props['which'], b: Props['which']) => (typeof a === 'strin
 
 /** Memoized on its props (callbacks from App are stable): the hidden list behind Home/Detail no longer re-renders on every tap. */
 export default memo(List, (a, b) => a.store === b.store && sameWhich(a.which, b.which) && a.selectedId === b.selectedId
-  && a.onOpen === b.onOpen && a.selected === b.selected && a.onToggle === b.onToggle && a.selecting === b.selecting);
+  && a.onOpen === b.onOpen && a.onOpenReplace === b.onOpenReplace && a.selected === b.selected && a.onToggle === b.onToggle && a.selecting === b.selecting);
 
-function List({ store, which, selectedId, onOpen, selected, onToggle, selecting }: Props) {
+function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onToggle, selecting }: Props) {
   const press = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean }>({});
   const startPress = (id: string) => {
     if (!onToggle) return;
@@ -99,6 +103,38 @@ function List({ store, which, selectedId, onOpen, selected, onToggle, selecting 
       return true;
     });
   }, [base, hay, dq, selFormat, selTags]);
+
+  // keyboard navigation on desktop (≥ 900px): ↑/↓ opens prev/next row in Detail via replace history
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!matchMedia('(min-width: 900px)').matches) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (dialogOpen()) return;
+      if (isEditableKey(e)) return;
+      if (selecting) return; // respect multi-select mode
+      const idx = rows.findIndex((it) => it.id === selectedId);
+      let next: number;
+      if (e.key === 'ArrowDown') {
+        next = idx < 0 ? 0 : Math.min(idx + 1, rows.length - 1);
+      } else {
+        next = idx < 0 ? rows.length - 1 : Math.max(idx - 1, 0);
+      }
+      if (next === idx || next < 0 || next >= rows.length) return;
+      e.preventDefault();
+      onOpenReplace!(rows[next].id);
+      // scroll the newly active row into view after route update
+      setTimeout(() => {
+        const container = rowsRef.current;
+        const el = container?.querySelector<HTMLButtonElement>(`[data-id="${rows[next].id}"]`);
+        if (el) el.scrollIntoView({ block: 'nearest' });
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rows, selectedId, onOpenReplace, selecting]);
 
   // tags of this list, most used first (ties alphabetical)
   const allTags = useMemo(() => {
@@ -214,7 +250,7 @@ function List({ store, which, selectedId, onOpen, selected, onToggle, selecting 
           ))}
         </div>
       )}
-      <div className="rows">
+      <div className="rows" ref={rowsRef}>
         {rows.map((it) => (
           <Row key={it.id} it={it} rating={ratings.get(it.id) ?? null} current={selectedId === it.id}
             picked={selected ? selected.has(it.id) : undefined} acts={acts} />

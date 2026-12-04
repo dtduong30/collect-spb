@@ -3,14 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import './ItemMenu.css'; // .im-toast
 
-type Pending = { id: number; undo: () => Promise<void>; timer?: ReturnType<typeof setTimeout> };
+type Pending = { id: number; undo: () => Promise<void>; msg: string; timer?: ReturnType<typeof setTimeout> };
 
 let pending: Pending | null = null;
 let idCounter = 0;
 
 const listeners = new Set<(p: Pending | null) => void>();
 
-export function showUndo(undo: () => Promise<void>): void {
+const DEFAULT_MSG = 'Đã xoá';
+
+export function showUndo(undo: () => Promise<void>, msg?: string): void {
   if (pending) {
     // cancel previous undo
     if (pending.timer) clearTimeout(pending.timer);
@@ -21,7 +23,7 @@ export function showUndo(undo: () => Promise<void>): void {
   const timer = setTimeout(() => {
     if (pending && pending.id === id) { pending = null; listeners.forEach((fn) => fn(null)); }
   }, 5000);
-  pending = { id, undo, timer };
+  pending = { id, undo, msg: msg ?? DEFAULT_MSG, timer };
   listeners.forEach((fn) => fn(pending));
 }
 
@@ -47,6 +49,7 @@ export default function UndoToast() {
 
   return (
     <div className="im-toast" role="status">
+      <span>{p.msg}</span>
       <button type="button" onClick={doUndo}>Hoàn tác</button>
     </div>
   );

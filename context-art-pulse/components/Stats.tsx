@@ -44,12 +44,47 @@ export default function Stats({ store, onOpen }: Props) {
     if (el) el.scrollLeft = sel === null ? el.scrollWidth : 0;
   }, [sel]);
 
+  // heatmap roving tabindex: latest in-range day (for the single tab stop default)
+  const lastInRange = useMemo(() => {
+    for (let i = heat.length - 1; i >= 0; i--) if (heat[i].inRange) return heat[i].date;
+    return null;
+  }, [heat]);
+
   if (cards.length === 1 && cards[0].watches === 0 && cards[0].added === 0) {
     return <div className="stats"><p className="stats-empty">Chưa có gì để thống kê.</p></div>;
   }
 
   const card = cards.find((c) => c.year === sel) ?? cards[0];
   const pick = (y: number | null) => { setSel(y); setDay(null); };
+
+  // focused tab-stop day: the selected day, else the latest in-range day
+  const focusedDate = day ?? lastInRange;
+
+  const onHeatKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    const btn = target.closest<HTMLButtonElement>('[data-date]');
+    if (!btn) return;
+    const cur = btn.dataset.date!;
+    const idx = heat.findIndex((d) => d.date === cur);
+    if (idx < 0) return;
+    let ni: number;
+    switch (e.key) {
+      // the grid flows by column (7 days per column): ←/→ is a week, ↑/↓ a day
+      case 'ArrowLeft': ni = idx - 7; break;
+      case 'ArrowRight': ni = idx + 7; break;
+      case 'ArrowUp': ni = idx - 1; break;
+      case 'ArrowDown': ni = idx + 1; break;
+      case 'Home': ni = heat.findIndex((d) => d.inRange); break;
+      case 'End': ni = lastInRange ? heat.findIndex((d) => d.date === lastInRange) : -1; break;
+      default: return;
+    }
+    if (ni < 0 || ni >= heat.length || !heat[ni].inRange) return;
+    e.preventDefault();
+    const date = heat[ni].date;
+    setDay(date);
+    const el = e.currentTarget.querySelector<HTMLButtonElement>(`[data-date="${date}"]`);
+    el?.focus();
+  };
 
   const sum = (n: string | number, lbl: string) => (
     <div key={lbl} className="sum"><span className="num">{n}</span><span className="lbl">{lbl}</span></div>
@@ -117,9 +152,11 @@ export default function Stats({ store, onOpen }: Props) {
           </div>
           <div className="heat-wrap" ref={heatRef}>
             <div className="heat-months" aria-hidden="true">{months.map((m, i) => <span key={i}>{m}</span>)}</div>
-            <div className="heat-grid">
+            <div className="heat-grid" onKeyDown={onHeatKeyDown}>
               {heat.map((d) => (
-                <button key={d.date} type="button" className={cellClass(d, day)} tabIndex={d.inRange ? 0 : -1}
+                <button key={d.date} type="button" className={cellClass(d, day)}
+                  tabIndex={d.date === focusedDate ? 0 : -1}
+                  data-date={d.date}
                   aria-label={`${dmy(d.date)}: ${d.watches} lượt xem, ${d.added} đã thêm`}
                   onClick={() => setDay(day === d.date ? null : d.date)} />
               ))}

@@ -7,6 +7,7 @@ import { useMode, visible } from '@/lib/mode';
 import { LockIcon, UnlockIcon } from './Icons';
 import { addPersonByName, removePersonFrom } from '@/lib/itemPeople';
 import { editLog, deleteLog } from '@/lib/logs';
+import { showUndo } from './UndoToast';
 import Stars from './Stars';
 import CopyButton from './CopyButton';
 import TagInput from './TagInput';
@@ -193,7 +194,12 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
     </div>
   ) : (
     <div className="dt-head">
-      <h1 className="dt-title" title="Bấm để sửa tên" onClick={() => { setTitleVal(item.title); setEditing(true); }}>{titleOf(item)}</h1>
+      <h1 className="dt-title" title="Bấm để sửa tên">
+        <button type="button" className="dt-title-btn"
+          onClick={() => { setTitleVal(item.title); setEditing(true); }}>
+          {titleOf(item)}
+        </button>
+      </h1>
       {lockToggle}
     </div>
   );
@@ -204,7 +210,10 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
       <span className="label">Tag</span>
       <div className="dt-pills">
         {[...item.tags].sort((a, b) => GROUPS.indexOf(tagGroupOf(a)) - GROUPS.indexOf(tagGroupOf(b))).map((t) => (
-          <button key={t} type="button" className="chip dt-tag" title="×" onClick={() => removeTag([item.id], t)}>
+          <button key={t} type="button" className="chip dt-tag" title="×" onClick={async () => {
+          const undo = await removeTag([item.id], t);
+          showUndo(undo, 'Đã bỏ tag');
+        }}>
             {store.tags.get(t)?.name ?? t}<span className="dt-x" aria-hidden>×</span>
           </button>
         ))}
@@ -254,7 +263,10 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
                 <button type="button" className="pill dt-pill" onClick={() => onPerson(p)}>
                   <span className="label">{store.people.get(p)?.name ?? p}</span>
                 </button>
-                <button type="button" className="dt-pill-x" aria-label="×" onClick={() => void removePersonFrom(item.id, p)}>×</button>
+                <button type="button" className="dt-pill-x" aria-label="×" onClick={async () => {
+          const undo = await removePersonFrom(item.id, p);
+          showUndo(undo, 'Đã bỏ người');
+        }}>×</button>
               </span>
             ))}
             <button type="button" className="chip dt-add" aria-label="Thêm diễn viên" onClick={() => setAddingPerson(true)}>+</button>
@@ -286,7 +298,10 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
                     />
                     <Stars value={l.rating ?? null} className="dt-log-stars" onChange={(v) => void editLog(l.id, { rating: v })} />
                     <button type="button" className={`chip ${l.rewatch ? 'on' : ''}`} aria-pressed={l.rewatch} onClick={() => void editLog(l.id, { rewatch: !l.rewatch })}>↻</button>
-                    <button type="button" className="dt-log-x" aria-label="×" onClick={() => void deleteLog(l.id)}>×</button>
+                    <button type="button" className="dt-log-x" aria-label="×" onClick={async () => {
+          const undo = await deleteLog(l.id);
+          showUndo(undo, 'Đã xoá lượt xem');
+        }}>×</button>
                   </div>
                 ))}
             </div>

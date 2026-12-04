@@ -128,18 +128,26 @@ export default function App() {
   // Each history entry remembers how many steps back its ‹ button goes: a list goes up to Home, an item or
   // person goes up to the list it was opened from (route.from), past any item → item hops in between.
   // ponytail: a list opened from a detail counts from the detail, not Home; nothing on the phone does that today.
-  const go = (r: Route) => {
+  const go = (r: Route, replace?: boolean) => {
     if (toHash(r) === (location.hash || '#/')) return;
     const cur: number = history.state?.up ?? 0;
     const inDetail = route.view === 'item' || route.view === 'person';
-    const up = r.view === 'home' ? 0 : r.view === 'list' ? (route.view === 'home' ? 1 : cur + 1) : inDetail ? cur + 1 : 1;
-    location.hash = toHash(r);
-    history.replaceState({ up }, '');
+    const sameDetail = inDetail && (r.view === 'item' || r.view === 'person');
+    // replacing the current entry keeps its ‹ distance; a new entry is one step further
+    const up = r.view === 'home' ? 0 : r.view === 'list' ? (route.view === 'home' ? 1 : cur + 1) : replace && sameDetail ? cur : inDetail ? cur + 1 : 1;
+    if (replace && sameDetail) {
+      history.replaceState({ up }, '', toHash(r));
+      setRoute(r);
+    } else {
+      location.hash = toHash(r);
+      history.replaceState({ up }, '');
+    }
   };
   // ‹ button; a deep link has no history to walk back, so it swaps in the target instead
   const goUp = (to: Route) => { const n = history.state?.up; if (n) history.go(-n); else location.replace(toHash(to)); };
   const openList = (w: ListWhich) => go({ view: 'list', which: w });
   const openItem = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route });
+  const openItemReplace = (id: string) => go({ view: 'item', id, from: route.view === 'item' || route.view === 'person' ? route.from : route }, true);
   const onLock = () => (mode.unlocked ? lock() : setPin('enter'));
   const onReload = async () => {
     const n = await pendingChanges();
@@ -155,10 +163,12 @@ export default function App() {
   };
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   // List is memoized: hand it callbacks that keep their identity and call the latest closures
-  const latestCbs = useRef({ openItem, toggle });
-  latestCbs.current = { openItem, toggle };
+  const latestCbs = useRef({ openItem, openItemReplace, toggle });
+  latestCbs.current = { openItem, openItemReplace, toggle };
   const stable = useMemo(() => ({
-    openItem: (id: string) => latestCbs.current.openItem(id), toggle: (id: string) => latestCbs.current.toggle(id),
+    openItem: (id: string) => latestCbs.current.openItem(id),
+    openItemReplace: (id: string) => latestCbs.current.openItemReplace(id),
+    toggle: (id: string) => latestCbs.current.toggle(id),
   }), []);
   const hosts = useMemo(() => (store ? filmHosts(store) : new Set<string>()), [store?.items]);
 
@@ -224,6 +234,7 @@ export default function App() {
     : which === 'stats' ? <Stats store={store} onOpen={openItem} />
     : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
     : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={stable.openItem}
+        onOpenReplace={stable.openItemReplace}
         selected={picked} onToggle={stable.toggle} selecting={selecting} />;
   const shown = typeof which === 'string' ? (view.counts as unknown as Record<string, number>)[which] : view.counts.filters[which.filter];
   const emptyHere = shown === 0 && which !== 'review';

@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMode, visible } from '@/lib/mode';
 import { reviewQueue, suggestPeople, titleOf, type Store } from '@/lib/views';
-import { archive, editItem, triage } from '@/lib/actions';
+import { archiveWithUndo, editItem, triage } from '@/lib/actions';
 import { isEditableKey, dialogOpen, pinOpen } from '@/lib/keyboard';
+import { showUndo } from './UndoToast';
 import './Review.css';
 
 export type ReviewProps = {
@@ -59,9 +60,12 @@ export default function Review({ store, onDone, onAddPerson }: ReviewProps) {
     void triage(card.id, action);
   };
 
-  const archiveDead = () => {
+  const archiveDead = async () => {
     const ids = queue.filter((i) => i.linkState === 'dead').map((i) => i.id);
-    if (ids.length) void archive(ids);
+    if (ids.length) {
+      const [n, undo] = await archiveWithUndo(ids);
+      showUndo(undo, `Đã lưu trữ ${n}`);
+    }
   };
 
   // keys 1-4 (desktop) — ignore when PIN open (dialog), when typing/editable, or when any dialog open

@@ -304,12 +304,28 @@ export async function addTag(ids: string[], name: string): Promise<void> {
   });
 }
 
-export async function removeTag(ids: string[], tagId: string): Promise<void> {
+export async function removeTag(ids: string[], tagId: string): Promise<() => Promise<void>> {
+  // capture previous state so undo restores the tag at its previous position
+  const prev: Array<{ id: string; tags: string[] }> = [];
+  for (const id of ids) {
+    const cur = await db.items.get(id);
+    if (cur) prev.push({ id, tags: [...cur.tags] });
+  }
+
   await updateMany('items', ids, (cur) => {
     if (!cur) return undefined;
     const tags = (cur.tags || []).filter((t) => t !== tagId);
     return { ...cur, tags, updatedAt: new Date().toISOString() };
   });
+
+  return async () => {
+    for (const { id, tags } of prev) {
+      await update('items', id, (cur) => {
+        if (!cur) return undefined;
+        return { ...cur, tags: [...tags], updatedAt: new Date().toISOString() };
+      });
+    }
+  };
 }
 
 export async function setPrivate(ids: string[], value: boolean): Promise<void> {
@@ -324,6 +340,34 @@ export async function archive(ids: string[]): Promise<void> {
     if (!cur) return undefined;
     return { ...cur, archived: true, updatedAt: new Date().toISOString() };
   });
+}
+
+/** Archive with undo support. Returns [n, undoFn] where n = number actually archived, and undo restores previous state. */
+export async function archiveWithUndo(ids: string[]): Promise<[number, () => Promise<void>]> {
+  const prev: Array<{ id: string; archived: boolean }> = [];
+  let n = 0;
+  for (const id of ids) {
+    const cur = await db.items.get(id);
+    if (cur) {
+      prev.push({ id, archived: !!cur.archived });
+      if (!cur.archived) n++;
+    }
+  }
+
+  await updateMany('items', ids, (cur) => {
+    if (!cur) return undefined;
+    return { ...cur, archived: true, updatedAt: new Date().toISOString() };
+  });
+
+  // undo only un-archives what this call archived; nothing else about the item changes
+  const undo = async () => {
+    for (const { id, archived } of prev) {
+      if (archived) continue;
+      await update('items', id, (cur) => (cur ? { ...cur, archived: false, updatedAt: new Date().toISOString() } : undefined));
+    }
+  };
+
+  return [n, undo];
 }
 
 export async function restore(ids: string[]): Promise<void> {

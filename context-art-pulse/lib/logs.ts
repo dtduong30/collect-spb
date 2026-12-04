@@ -15,11 +15,12 @@ export async function editLog(logId: string, patch: Partial<Pick<WatchLog, 'watc
   });
 }
 
-/** Soft-delete a watch_log row; when the item has no live log left, set its status back to 'later'. */
-export async function deleteLog(logId: string): Promise<void> {
+/** Soft-delete a watch_log row; when the item has no live log left, set its status back to 'later'. Returns an undo that restores the log and item status. */
+export async function deleteLog(logId: string): Promise<() => Promise<void>> {
   const log = await db.watch_logs.get(logId);
-  if (!log) return;
+  if (!log) return async () => {};
   const itemId = log.itemId;
+  const prevItemStatus = log.deletedAt ? null : await db.items.get(itemId).then((i) => i?.status ?? null);
 
   await update<'watch_logs'>('watch_logs', logId, (cur) => {
     if (!cur) return undefined;
@@ -28,10 +29,22 @@ export async function deleteLog(logId: string): Promise<void> {
 
   const remaining = await db.watch_logs.where('itemId').equals(itemId).toArray();
   const live = remaining.filter((l) => !l.deletedAt);
+  let itemStatusChanged = false;
   if (live.length === 0) {
     const item = await db.items.get(itemId);
     if (item && item.kind === 'watch') {
       await updateMany('items', [itemId], (cur) => (cur ? ({ ...cur, status: 'later' as const }) : undefined));
+      itemStatusChanged = true;
     }
   }
+
+  return async () => {
+    await update<'watch_logs'>('watch_logs', logId, (cur) => {
+      if (!cur) return undefined;
+      return { ...cur, deletedAt: null, updatedAt: new Date().toISOString() };
+    });
+    if (itemStatusChanged && prevItemStatus) {
+      await updateMany('items', [itemId], (cur) => (cur ? ({ ...cur, status: prevItemStatus, updatedAt: new Date().toISOString() }) : undefined));
+    }
+  };
 }

@@ -1,9 +1,10 @@
 'use client';
 import { useState } from 'react';
-import { addTag, archive, markWatched, setKind, setPrivate, setStatus } from '@/lib/actions';
+import { addTag, archiveWithUndo, markWatched, setKind, setPrivate, setStatus } from '@/lib/actions';
 import type { Store } from '@/lib/views';
 import type { Item, Kind } from '@/lib/types';
 import TagInput from './TagInput';
+import { showUndo } from './UndoToast';
 import './SelectionBar.css';
 
 type Props = { ids: string[]; store: Store; onClear: () => void };
@@ -55,7 +56,10 @@ export default function SelectionBar({ ids, store, onClear }: Props) {
               <button type="button" className="chip" onClick={() => setKinding(true)}>Đổi loại</button>
               <button type="button" className={'chip' + (allPrivate ? ' on' : '')} aria-pressed={allPrivate} aria-label="Khoá"
                 onClick={run(() => setPrivate(ids, !allPrivate))}>🔒</button>
-              <button type="button" className="chip" onClick={run(() => archive(ids))}>Lưu trữ</button>
+              <button type="button" className="chip" onClick={run(async () => {
+                const [n, undo] = await archiveWithUndo(ids);
+                showUndo(undo, `Đã lưu trữ ${n}`);
+              })}>Lưu trữ</button>
             </div>
           )}
     </div>

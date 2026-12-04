@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../lib/local';
 import {
   addEntry, today, markWatched, setRating, setStatus, setKind,
-  addTag, removeTag, setPrivate, archive, restore, remove,
+  addTag, removeTag, setPrivate, archive, archiveWithUndo, restore, remove,
   triage, mergePeople, saveFilter, editItem, editPerson, addPerson, setTagGroup,
 } from '../lib/actions';
 import { canonUrl } from '../lib/parse';
@@ -343,6 +343,18 @@ describe('removeTag', () => {
     const a = await db.items.get('rt1');
     expect(a!.tags).toEqual(['t_sad']);
   });
+
+  it('returns an undo that restores the tag at its original position', async () => {
+    await db.items.put(item('rt2', { kind: 'watch', tags: ['t_a', 't_b', 't_c'] }));
+    const undo = await removeTag(['rt2'], 't_b');
+    let a = await db.items.get('rt2');
+    expect(a!.tags).toEqual(['t_a', 't_c']);
+    await undo();
+    a = await db.items.get('rt2');
+    expect(a!.tags).toEqual(['t_a', 't_b', 't_c']);
+    const out = await db.outbox.toArray();
+    expect(out.map((e) => e.table).sort()).toEqual(['items', 'items']);
+  });
 });
 
 describe('setPrivate', () => {
@@ -371,6 +383,30 @@ describe('archive / restore', () => {
     expect(a).toBeDefined();
     expect(a!.archived).toBe(false);
     expect(a!.deletedAt).toBeNull();
+  });
+});
+
+describe('archiveWithUndo', () => {
+  it('archives and undo restores previous state', async () => {
+    await db.items.put(item('au1', { kind: 'watch', archived: false }));
+    await db.items.put(item('au2', { kind: 'watch', archived: true })); // already archived
+
+    const [n, undo] = await archiveWithUndo(['au1', 'au2']);
+    expect(n).toBe(1); // only au1 was newly archived
+    const a1 = await db.items.get('au1');
+    const a2 = await db.items.get('au2');
+    expect(a1!.archived).toBe(true);
+    expect(a2!.archived).toBe(true);
+
+    await undo();
+    const a1b = await db.items.get('au1');
+    const a2b = await db.items.get('au2');
+    expect(a1b!.archived).toBe(false); // was not archived → restored
+    expect(a2b!.archived).toBe(true);  // was already archived → stays archived
+
+    const out = await db.outbox.toArray();
+    // archive writes both; undo writes only au1 (au2 was archived before and is left alone)
+    expect(out.filter((e) => e.table === 'items').map((e) => e.id).sort()).toEqual(['au1', 'au1', 'au2']);
   });
 });
 
