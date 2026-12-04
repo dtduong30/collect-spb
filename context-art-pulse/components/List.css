@@ -26,7 +26,14 @@
 .lst .row.picked { background: var(--line); box-shadow: inset 3px 0 0 var(--accent); }
 .lst .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
-.lst-search { --sk-input-width: 100%; display: block; }
+/* native search box in the Sakuga look (a sakuga-input kept the animation clock running on every screen) */
+input.lst-search { height: 46px; padding: 0 14px; border-radius: 12px; background: var(--panel); color: var(--text);
+  border: 2px solid color-mix(in srgb, var(--text) 80%, transparent); box-shadow: 4px 5px 0 var(--accent);
+  font: 16px/1.2 var(--sans); outline: none; -webkit-appearance: none; appearance: none; }
+input.lst-search::placeholder { color: var(--dim); }
+input.lst-search:focus-visible { border-color: var(--text); box-shadow: 4px 5px 0 var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* long lists: skip layout/paint for rows far off screen */
+.lst .rows > .row, .dia .rows > .row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
 
 /* rows run edge to edge; everything else keeps the shared 20px gutter */
 .lst > :not(.rows):not(.lst-group), .lst .label { padding-inline: 20px; }

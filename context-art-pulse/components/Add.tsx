@@ -52,7 +52,9 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, star
     } else if (!open && d.open) d.close();
   }, [open]);
 
+  // wired per opening: the body (Sakuga tabs/input/button) only exists while open, so the shared animation clock can stop
   useEffect(() => {
+    if (!open) return;
     const d = dialog.current!, t = tabs.current!, b = save.current!;
     async function submit(closeAfter: boolean) {
       const el = input.current;
@@ -89,11 +91,11 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, star
       d.removeEventListener('keydown', onKey); d.removeEventListener('click', onBackdrop); d.removeEventListener('close', onClosed);
       t.removeEventListener('change', onTab); b.removeEventListener('click', onSave);
     };
-  }, []);
+  }, [open]);
 
   return (
     <dialog ref={dialog} className="add-dlg">
-      <div className="add-body">
+      {open && <div className="add-body">
         <sakuga-tabs ref={tabs} label="Loại">
           <option>Xem</option>
           <option>Site</option>
@@ -109,7 +111,7 @@ export default function Add({ open, onClose, onSaved, isPrivate, filmHosts, star
           <button type="button" className="add-cancel" onClick={() => dialog.current?.close()}>Huỷ</button>
           <sakuga-button ref={save} class="add-save">Lưu</sakuga-button>
         </div>
-      </div>
+      </div>}
     </dialog>
   );
 }

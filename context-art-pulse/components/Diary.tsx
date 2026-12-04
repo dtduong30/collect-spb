@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Store } from '@/lib/views';
 import { diary, matchesText, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
@@ -22,14 +22,6 @@ export function monthLabel(month: string): string {
 export default function Diary({ store, selectedId, onOpen }: Props) {
   const mode = useMode();
   const [q, setQ] = useState('');
-  const inputRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    const h = () => setQ((el as unknown as { value: string }).value);
-    el.addEventListener('input', h);
-    return () => el.removeEventListener('input', h);
-  }, []);
   const all = useMemo(() => diary(store, visible), [store, mode]);
   const groups = useMemo(
     () => all.map((g) => ({ ...g, rows: g.rows.filter(({ item }) => matchesText(item, q, store)) })).filter((g) => g.rows.length),
@@ -38,7 +30,8 @@ export default function Diary({ store, selectedId, onOpen }: Props) {
   return (
     <div className="dia">
       <div className="lst-top">
-        <sakuga-input ref={inputRef} class="lst-search" placeholder="Tìm" />
+        <input className="lst-search" type="search" placeholder="Tìm" aria-label="Tìm trong Đã xem" autoComplete="off"
+          value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {groups.map((g) => (
         <div key={g.month || 'earlier'} className="dia-group">

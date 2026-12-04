@@ -48,6 +48,8 @@ export default function Palette({ open, mode, onMode, onClose, store, selection,
   const [highlighted, setHighlighted] = useState(0);
   const [recent, setRecent] = useState<string[]>([]);
 
+  const lazy = useRef(lazySearch());
+
   const closeDialog = useCallback(() => {
     dialogRef.current?.close();
     setQuery('');
@@ -58,12 +60,15 @@ export default function Palette({ open, mode, onMode, onClose, store, selection,
     const d = dialogRef.current;
     if (!open) { d?.close(); return; }
     setRecent(recentIds());
+    // build the search index while the user is still looking, not on the first keystroke
+    const warm = () => lazy.current.warm(store.items, { people: store.people, tags: store.tags });
+    const idle = globalThis.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 50));
+    idle(warm);
     if (!d?.open) d?.showModal();
     if (mode === 'commands' && phone()) inputRef.current?.blur();
     else inputRef.current?.focus();
   }, [open, mode]);
 
-  const lazy = useRef(lazySearch());
 
   useEffect(() => {
     const q = query.trim();

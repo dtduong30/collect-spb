@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { Store, Which } from '@/lib/views';
-import { listOf, matchesText, shownRating, titleOf } from '@/lib/views';
+import { listOf, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
 import { weightedPick } from '@/lib/discover';
-import type { Item, Format, TagGroup } from '@/lib/types';
+import type { Item, Format, TagGroup, WatchLog } from '@/lib/types';
 import Stars from './Stars';
 import { GROUPS, GROUP_NAME, groupOf } from '@/lib/tagGroup';
 import { setTagGroup } from '@/lib/actions';
@@ -26,7 +26,35 @@ type Props = {
 const FORMATS: (Format | 'all')[] = ['all', 'film', 'series', 'clip', 'playlist', 'folder'];
 const FORMAT_NAME: Record<Format | 'all', string> = { all: 'Tất cả', film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' };
 
-export default function List({ store, which, selectedId, onOpen, selected, onToggle, selecting }: Props) {
+type RowActs = { click(e: React.MouseEvent, id: string): void; down(id: string): void; up(): void };
+type RowProps = { it: Item; rating: number | null; current: boolean; picked?: boolean; acts: RowActs };
+
+/** One row. Memoized: opening an item or picking one re-renders two rows, not the whole 700-row list. */
+const Row = memo(function Row({ it, rating, current, picked, acts }: RowProps) {
+  const dead = it.kind === 'watch' && it.linkState === 'dead';
+  return (
+    <button
+      type="button"
+      className={'row' + (dead ? ' lst-dead' : '') + (current ? ' current' : '') + (picked ? ' picked' : '')}
+      aria-current={current ? 'true' : undefined}
+      aria-pressed={picked}
+      onClick={(e) => acts.click(e, it.id)}
+      onPointerDown={() => acts.down(it.id)} onPointerUp={acts.up} onPointerLeave={acts.up} onPointerCancel={acts.up}
+      onContextMenu={(e) => { if (picked !== undefined) e.preventDefault(); }}
+    >
+      <span className="t">{titleOf(it)}</span>
+      <Stars value={rating} />
+    </button>
+  );
+});
+
+const sameWhich = (a: Props['which'], b: Props['which']) => (typeof a === 'string' || typeof b === 'string' ? a === b : a.filter === b.filter);
+
+/** Memoized on its props (callbacks from App are stable): the hidden list behind Home/Detail no longer re-renders on every tap. */
+export default memo(List, (a, b) => a.store === b.store && sameWhich(a.which, b.which) && a.selectedId === b.selectedId
+  && a.onOpen === b.onOpen && a.selected === b.selected && a.onToggle === b.onToggle && a.selecting === b.selecting);
+
+function List({ store, which, selectedId, onOpen, selected, onToggle, selecting }: Props) {
   const press = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean }>({});
   const startPress = (id: string) => {
     if (!onToggle) return;
@@ -39,38 +67,46 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
     if (onToggle && (selecting || e.metaKey || e.ctrlKey || e.shiftKey || (selected && selected.size > 0))) onToggle(id);
     else onOpen(id);
   };
+  // row handlers stay the same functions across renders (Row is memoized); they read the latest props through a ref
+  const latest = useRef({ click, startPress, endPress });
+  latest.current = { click, startPress, endPress };
+  const acts = useMemo<RowActs>(() => ({
+    click: (e, id) => latest.current.click(e, id), down: (id) => latest.current.startPress(id), up: () => latest.current.endPress(),
+  }), []);
   const [q, setQ] = useState('');
+  const dq = useDeferredValue(q); // typing stays instant; the 700-row filter runs at lower priority
   const [filterOpen, setFilterOpen] = useState(false);
   const [selFormat, setSelFormat] = useState<Format | null>(null);
   const [selTags, setSelTags] = useState<string[]>([]);
-  const inputRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    const h = (e: Event) => { setQ((el as any).value); };
-    el.addEventListener('input', h);
-    return () => el.removeEventListener('input', h);
-  }, []);
 
   const mode = useMode();
+  const whichKey = typeof which === 'string' ? which : 'f:' + which.filter; // a filter's object is re-parsed from the hash on every route
+  const base = useMemo(() => listOf(store, visible, which as Which), [store, whichKey, mode]);
+  // folded title + tag names + people names per row, built once per store change instead of on every keystroke
+  const hay = useMemo(() => new Map(base.map((it) => [it.id, fold([titleOf(it),
+    ...it.tags.map((t) => store.tags.get(t)?.name ?? t), ...it.people.map((p) => store.people.get(p)?.name ?? '')].join('\n'))])), [base, store]);
+  const ratings = useMemo(() => {
+    const byItem = new Map<string, WatchLog[]>();
+    for (const l of store.logs) { const a = byItem.get(l.itemId); if (a) a.push(l); else byItem.set(l.itemId, [l]); }
+    return new Map(base.map((it) => [it.id, shownRating(it, byItem.get(it.id) ?? [])]));
+  }, [base, store.logs]);
   const rows = useMemo(() => {
-    const base = listOf(store, visible, which as Which);
+    const n = fold(dq.trim());
     return base.filter((it) => {
-      if (!matchesText(it, q, store)) return false;
+      if (n && !hay.get(it.id)!.includes(n)) return false;
       if (selFormat && it.format !== selFormat) return false;
       if (selTags.length && !selTags.every((t) => it.tags.includes(t))) return false;
       return true;
     });
-  }, [store, which, q, selFormat, selTags, mode]);
+  }, [base, hay, dq, selFormat, selTags]);
 
   // tags of this list, most used first (ties alphabetical)
   const allTags = useMemo(() => {
     const n = new Map<string, number>();
-    for (const it of listOf(store, visible, which as Which)) for (const t of it.tags) n.set(t, (n.get(t) ?? 0) + 1);
+    for (const it of base) for (const t of it.tags) n.set(t, (n.get(t) ?? 0) + 1);
     const name = (t: string) => store.tags.get(t)?.name ?? t;
     return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || fold(name(a)).localeCompare(fold(name(b))));
-  }, [store, which, mode]);
+  }, [base, store]);
   // one row per group; each row shows its most used tags (picked ones first) until "+N" opens it
   const [opened, setOpened] = useState<Set<TagGroup>>(new Set());
   const [regroup, setRegroup] = useState<string | null>(null);
@@ -118,7 +154,8 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
   return (
     <div className="lst">
       <div className="lst-top">
-        <sakuga-input ref={inputRef} class="lst-search" placeholder="Tìm" />
+        <input className="lst-search" type="search" placeholder="Tìm" aria-label="Tìm trong danh sách" autoComplete="off"
+          value={q} onChange={(e) => setQ(e.target.value)} />
         {(hasFormats || allTags.length > 0) && (
           <button type="button" className={'icon lst-filter' + (active ? ' on' : '')} aria-expanded={filterOpen}
             aria-label="Lọc" onClick={() => setFilterOpen((v) => !v)}>
@@ -178,25 +215,10 @@ export default function List({ store, which, selectedId, onOpen, selected, onTog
         </div>
       )}
       <div className="rows">
-        {rows.map((it) => {
-          const dead = it.kind === 'watch' && it.linkState === 'dead';
-          const rating = shownRating(it, store.logs);
-          return (
-            <button
-              key={it.id}
-              type="button"
-              className={'row' + (dead ? ' lst-dead' : '') + (selectedId === it.id ? ' current' : '') + (selected?.has(it.id) ? ' picked' : '')}
-              aria-current={selectedId === it.id ? 'true' : undefined}
-              aria-pressed={selected ? selected.has(it.id) : undefined}
-              onClick={(e) => click(e, it.id)}
-              onPointerDown={() => startPress(it.id)} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
-              onContextMenu={(e) => { if (onToggle) e.preventDefault(); }}
-            >
-              <span className="t">{titleOf(it)}</span>
-              <Stars value={rating} />
-            </button>
-          );
-        })}
+        {rows.map((it) => (
+          <Row key={it.id} it={it} rating={ratings.get(it.id) ?? null} current={selectedId === it.id}
+            picked={selected ? selected.has(it.id) : undefined} acts={acts} />
+        ))}
       </div>
     </div>
   );

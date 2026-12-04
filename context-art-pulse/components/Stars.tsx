@@ -9,8 +9,32 @@ const STAR_PATH = 'M12 2.6l2.9 5.9 6.5.95-4.7 4.58 1.11 6.47L12 17.4l-5.81 3.06 
 
 type Props = { value: number | null; onChange?: (v: number | null) => void; className?: string };
 
-/** Half-star rating: thick outlined inline SVG stars, half fill via clip, spring pop on the star just set. */
-export default function Stars({ value, onChange, className }: Props) {
+/** Read-only rows: list rows render hundreds of these, so draw only the lit stars and nothing when unrated. */
+function RoStars({ value, className }: Props) {
+  const uid = useId().replace(/:/g, '');
+  if (!value) return null;
+  const half = value % 2 === 1;
+  const n = Math.ceil(value / 2);
+  return (
+    <div className={'stars ro' + (className ? ' ' + className : '')} role="img" aria-label={value / 2 + ' sao'}>
+      {half && <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden><clipPath id={uid + '-h'}><rect x="0" y="0" width="12" height="24" /></clipPath></svg>}
+      {Array.from({ length: n }, (_, i) => (
+        <svg key={i} viewBox="0 0 24 24" className={'st ' + (half && i === n - 1 ? 'half' : 'full')} aria-hidden>
+          <path className="st-fill" d={STAR_PATH} clipPath={half && i === n - 1 ? `url(#${uid}-h)` : undefined} />
+          <path className="st-outline" d={STAR_PATH} />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+/** Half-star rating. Editable (onChange) or a read-only display; separate components so hooks never switch. */
+export default function Stars(props: Props) {
+  return props.onChange ? <EditStars {...props} /> : <RoStars {...props} />;
+}
+
+/** Editable: thick outlined inline SVG stars, half fill via clip, spring pop on the star just set. */
+function EditStars({ value, onChange, className }: Props) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [pop, setPop] = useState<number | null>(null);
   const popTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

@@ -104,7 +104,7 @@ h1, h2 { margin: 0; }
   .app[data-view='home'] .home, .app[data-view='list'] .list, .app[data-view='detail'] .detail { display: block; }
   .app[data-view='home'] .home { animation: none; }
   .app[data-view='list'] .list, .app[data-view='detail'] .detail { transform: translateX(var(--swipe, 0)); }
-  .app[style*='--swipe'] > section { transition: none; }
+  .app > section[style*='--swipe'] { transition: none; }
   /* sticky: ‹ back on the left, ⋯ on the right, always in reach while the page scrolls */
   /* one phone header for list + detail: 56px row under the notch; the chevron lines up with the 20px content gutter */
   .list .lb, .detail .bar { min-height: calc(env(safe-area-inset-top) + 56px); padding: calc(env(safe-area-inset-top) + 6px) 12px 6px 10px; }
@@ -179,7 +179,7 @@ h1, h2 { margin: 0; }
 .tagsheet { width: min(440px, calc(100% - 32px)); padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); align-self: start; margin-top: 18vh; }
 
 /* PIN pad: no text, dots + digits */
-.scrim { position: fixed; inset: 0; background: rgba(10, 12, 15, .94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: grid; place-items: center; z-index: 10; animation: fadein var(--t) ease-out; }
+.scrim { position: fixed; inset: 0; background: rgba(10, 12, 15, .94); display: grid; place-items: center; z-index: 10; animation: fadein var(--t) ease-out; }
 .pin { display: grid; gap: 28px; justify-items: center; padding: 28px; }
 .dots { display: flex; gap: 14px; height: 14px; }
 .dots i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--dim); transition: background var(--t), border-color var(--t), transform var(--t) var(--spring); }

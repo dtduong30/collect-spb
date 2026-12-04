@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { checkIdle, getSnapshot, lock, subscribe, touch, visible } from '@/lib/mode';
 import { counts, filmHosts, recent, peopleList } from '@/lib/views';
 import { addPerson, addTag, saveFilter, setKind, setPrivate } from '@/lib/actions';
@@ -33,6 +33,8 @@ import UndoToast from './UndoToast';
 import Trash from './Trash';
 import Stats from './Stats';
 
+/** setPicked updater: keep the same empty Set so memoized children see no change */
+const clearPicked = (s: Set<string>) => (s.size ? new Set<string>() : s);
 type AddKind = 'watch' | 'site' | 'person' | 'note';
 const listName = (w: ListWhich) => (typeof w === 'string' ? LIST_NAME[w] : w.filter);
 
@@ -70,12 +72,13 @@ export default function App() {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [picked]);
-  useEffect(() => { setPicked(new Set()); setSelecting(false); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
+  useEffect(() => { setPicked(clearPicked); setSelecting(false); }, [route.view === 'list' || route.view === 'home' ? toHash(route) : '']);
   useEffect(() => { if (route.view === 'item') pushRecent(route.id); }, [route.view === 'item' ? route.id : '']);
   useEffect(() => startSyncTriggers(), []);
   // iPhone: swipe right from the left edge goes back (no back buttons). The page follows the finger.
   useEffect(() => {
-    const app = () => document.querySelector<HTMLElement>('.app');
+    // the moving section only: a custom property on .app would restyle every row of the hidden list on each touchmove
+    const app = () => document.querySelector<HTMLElement>(".app[data-view='list'] > .list, .app[data-view='detail'] > .detail");
     let x0 = 0, y0 = 0, on = false;
     const start = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -119,7 +122,7 @@ export default function App() {
 
   // Clear multi-select when lock state changes
   useEffect(() => {
-    setPicked(new Set());
+    setPicked(clearPicked);
   }, [mode.unlocked, mode.scope]);
 
   // Each history entry remembers how many steps back its ‹ button goes: a list goes up to Home, an item or
@@ -151,6 +154,13 @@ export default function App() {
     if (pick) openItem(pick.id);
   };
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  // List is memoized: hand it callbacks that keep their identity and call the latest closures
+  const latestCbs = useRef({ openItem, toggle });
+  latestCbs.current = { openItem, toggle };
+  const stable = useMemo(() => ({
+    openItem: (id: string) => latestCbs.current.openItem(id), toggle: (id: string) => latestCbs.current.toggle(id),
+  }), []);
+  const hosts = useMemo(() => (store ? filmHosts(store) : new Set<string>()), [store?.items]);
 
   const view = useMemo(() => {
     if (!store) return null;
@@ -213,8 +223,8 @@ export default function App() {
     : which === 'trash' ? <Trash store={store} />
     : which === 'stats' ? <Stats store={store} onOpen={openItem} />
     : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
-    : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={openItem}
-        selected={picked} onToggle={toggle} selecting={selecting} />;
+    : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={stable.openItem}
+        selected={picked} onToggle={stable.toggle} selecting={selecting} />;
   const shown = typeof which === 'string' ? (view.counts as unknown as Record<string, number>)[which] : view.counts.filters[which.filter];
   const emptyHere = shown === 0 && which !== 'review';
   const canSelect = typeof which !== 'string' || which === 'later' || which === 'watching' || which === 'note';
@@ -269,7 +279,7 @@ export default function App() {
         )}
       </section>
       {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
-      <Add open={addOpen} startKind={addKind} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={filmHosts(store)}
+      <Add open={addOpen} startKind={addKind} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={hosts}
         onSaved={(id, existed, kind) => {
           if (kind === 'person') { if (existed) openPerson(id); }
           else if (kind === 'note') { setAddOpen(false); openItem(id); }
