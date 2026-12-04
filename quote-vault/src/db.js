@@ -1,4 +1,4 @@
-const COLS = 'id, collection_id, text, tags, author, source_at';
+const COLS = 'id, collection_id, text, tags, author, source_at, channel_id';
 const row = (r) => (r ? { ...r, tags: JSON.parse(r.tags) } : null);
 const newId = () => 'a' + crypto.randomUUID();
 const getQuote = async (db, id) =>
