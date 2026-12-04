@@ -63,6 +63,9 @@ export default function Trash({ store }: { store: Store }) {
           </div>
         </div>
       )}
+      {deleted.length === 0 && archived.length === 0 && (
+        <div className="empty-state"><p>Thùng rác trống.</p></div>
+      )}
     </div>
   );
 }

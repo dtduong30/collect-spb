@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSaveOnLeave } from './useSaveOnLeave';
 import type { Store } from '@/lib/views';
 import { personItems, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
@@ -18,6 +19,7 @@ export default function PersonPage({ store, id, onOpen }: Props) {
   const mode = useMode();
   const { later, done } = useMemo(() => personItems(store, visible, id), [store, id, mode]);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastNoteRef = useRef<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [bad, setBad] = useState(false);
 
@@ -29,6 +31,18 @@ export default function PersonPage({ store, id, onOpen }: Props) {
   }, [person?.note, person?.id]);
 
   if (!person) return <div className="pp" />;
+
+  // save-on-leave: note value compared against the stored person.note, same comparison
+  // the blur handler uses; the last-saved guard prevents double-outbox entries when blur
+  // already saved and then unmount/hidden/pagehide fires.
+  const saveNote = () => {
+    if (!person) return;
+    const v = noteRef.current?.value ?? '';
+    if (v === lastNoteRef.current) return;
+    if (v !== person.note) void editPerson(person.id, { note: v });
+    lastNoteRef.current = v;
+  };
+  useSaveOnLeave(saveNote);
 
   const addLink = (raw: string) => {
     if (!raw.trim()) { setAdding(false); setBad(false); return; }
@@ -87,7 +101,7 @@ export default function PersonPage({ store, id, onOpen }: Props) {
       <div className="dt-section">
         <span className="label">Note</span>
         <textarea ref={noteRef} className="dt-note pp-note" defaultValue={person.note} aria-label="Note" placeholder="Thêm ghi chú"
-          onBlur={(e) => { if (e.target.value !== person.note) void editPerson(person.id, { note: e.target.value }); }} />
+          onBlur={saveNote} />
       </div>
       {group('SẼ XEM', later)}
       {group('ĐÃ XEM', done)}

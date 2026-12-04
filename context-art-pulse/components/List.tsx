@@ -220,6 +220,7 @@ function List({ store, which, selectedId, onOpen, selected, onToggle, selecting 
             picked={selected ? selected.has(it.id) : undefined} acts={acts} />
         ))}
       </div>
+      {(q.trim() || selFormat || selTags.length > 0) && rows.length === 0 && <p className="dia-none">Không thấy.</p>}
     </div>
   );
 }

@@ -55,7 +55,6 @@ export default function Home({
           <span className="dice-ico" aria-hidden="true">🎲</span>
           <span className="dice-txt">
             <b>Tối nay xem gì?</b>
-            <small>Bốc 1 trong {counts.later} mục Sẽ xem, ưu tiên mục nằm lâu</small>
           </span>
           <span className="dice-go" aria-hidden="true">›</span>
         </button>

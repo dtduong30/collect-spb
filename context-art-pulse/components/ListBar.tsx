@@ -15,7 +15,9 @@ export default function ListBar({ title, onBack, onSearch, onAdd, selecting, onS
   useEffect(() => {
     const el = big.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => setMini(!e.isIntersecting), { root: el.closest('section'), rootMargin: '-56px 0px 0px 0px' });
+    const bar = el.parentElement?.querySelector('header.lb') as HTMLElement;
+    const rootMargin = `-${(bar?.offsetHeight ?? 56)}px 0px 0px 0px`;
+    const io = new IntersectionObserver(([e]) => setMini(!e.isIntersecting), { root: el.closest('section'), rootMargin });
     io.observe(el);
     return () => io.disconnect();
   }, []);

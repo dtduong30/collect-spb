@@ -36,6 +36,8 @@ export default function Stats({ store, onOpen }: Props) {
   const heat = useMemo(() => heatmap(store, visible, sel), [store, mode, sel]);
   const months = useMemo(() => monthLabels(heat), [heat]);
 
+  const entries = useMemo(() => (day ? dayEntries(store, visible, day) : []), [store, day, mode]);
+
   // the rolling 12-month view ends today: start scrolled to the right end
   useEffect(() => {
     const el = heatRef.current;
@@ -46,7 +48,6 @@ export default function Stats({ store, onOpen }: Props) {
     return <div className="stats"><p className="stats-empty">Chưa có gì để thống kê.</p></div>;
   }
 
-  const entries = day ? dayEntries(store, visible, day) : [];
   const card = cards.find((c) => c.year === sel) ?? cards[0];
   const pick = (y: number | null) => { setSel(y); setDay(null); };
 

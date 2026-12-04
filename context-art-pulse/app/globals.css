@@ -79,6 +79,7 @@ h1, h2 { margin: 0; }
 .icon.hb.accent svg { stroke-width: 2.2; }
 /* + keeps its dark ink on the accent fill even when it borrows the plain .hb shape */
 .icon.hb.plus { color: var(--on-accent); }
+.icon.hb.plus:active { background: var(--accent); opacity: .8; }
 .detail .bar .im-trigger { margin-left: auto; }
 .dt-tools { display: none; }
 .copy-btn { flex: none; width: 44px; border-radius: 50%; color: var(--dim); }

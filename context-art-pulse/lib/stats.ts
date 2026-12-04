@@ -7,10 +7,12 @@ export type StatLog = { log: WatchLog; item: Item };
 
 /** Watches through the vis gate: visible, non-deleted logs on watch items. */
 export function watched(s: Store, vis: (it: Item) => boolean): StatLog[] {
+  // one id→item map per call instead of a linear find per log
+  const itemsById = new Map(s.items.map((i: Item) => [i.id, i]));
   const out: StatLog[] = [];
   for (const log of s.logs) {
     if (log.deletedAt) continue;
-    const item = s.items.find((i: Item) => i.id === log.itemId);
+    const item = itemsById.get(log.itemId);
     if (!item || item.deletedAt || !vis(item)) continue;
     if (item.kind !== 'watch') continue;
     out.push({ log, item });

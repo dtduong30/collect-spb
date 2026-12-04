@@ -130,7 +130,7 @@ export default function Palette({ open, mode, onMode, onClose, store, selection,
         <button type="button" className="palette-close" onClick={closeDialog}>Huỷ</button>
       </div>
       <div className="palette-results">
-        {mode === 'search' && !query.trim() && results.length === 0 && <div className="palette-empty">Gõ &gt; để mở lệnh</div>}
+        {mode === 'search' && !query.trim() && results.length === 0 && null}
         {results.map((r, i) => (
           <button key={r.type + r.id} type="button" className={'palette-row' + (i === highlighted ? ' active' : '') + (r.archived ? ' archived' : '')}
             onClick={() => runAt(i)}>

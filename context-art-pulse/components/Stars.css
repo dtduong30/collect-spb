@@ -33,5 +33,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .st.pop .st-outline, .st.pop .st-fill { animation: none; }
+  .st.pop { animation: none; }
 }

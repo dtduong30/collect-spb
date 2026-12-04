@@ -1,4 +1,4 @@
-.pp { display: flex; flex-direction: column; padding: 8px 0 120px; }
+.pp { display: flex; flex-direction: column; padding: 8px 4px 120px; }
 .pp-head { display: flex; flex-direction: column; gap: 4px; padding: 4px 16px 12px; }
 .pp-title { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .pp-sub { color: var(--dim); font-size: 14px; }

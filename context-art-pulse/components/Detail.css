@@ -24,6 +24,7 @@
 .dt-link { text-decoration: none; min-height: 40px; }
 
 .dt-section { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.dt-section .row { padding-inline: 0; } /* line the row up with the .dt-section content (20px total) */
 .dt-section .label { margin-right: 10px; }
 
 .dt-pills { display: flex; flex-wrap: wrap; gap: 6px 8px; }
@@ -75,3 +76,10 @@
 .dt-rel .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-rel .why { font: 12px/1.3 var(--mono); color: var(--dim); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-note-page .dt-related { flex: none; }
+
+/* phone: the compact .dt-* elements would otherwise stay under 44px (the base rules are smaller) */
+@media (max-width: 899.98px) {
+  .dt-pill { min-height: 44px; }
+  .dt-link { min-height: 44px; }
+  .dt-add { min-width: 44px; }
+}
