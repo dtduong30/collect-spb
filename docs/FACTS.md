@@ -25,3 +25,10 @@
 - [deploy] art-pulse functions run in sin1 (set 2026-12-02). `vercel project inspect` still prints `Region iad1`; trust `vercel inspect <deployment>` (λ lines show [sin1]).
 - [trap] No `.vercel` link in the repo: `vercel env ls/rm` fails "codebase isn't linked" until `vercel link --project art-pulse` from the repo root. `vercel ls art-pulse` and `vercel inspect <url>` work without it.
 - [decision] DISCORD_BOT_TOKEN and DISCORD_CHANNELS stay in Vercel on purpose (author, 2026-12-02) for later use; v2 code reads neither.
+- [trap] React 19: a `useEffect` cleanup on unmount sees child refs already null; save-on-unmount reading refs must use a `useLayoutEffect` cleanup (verified 2026-12-05 with jsdom).
+- [trap] art-pulse `useStore` (useLiveQuery) re-reads every table per write; without `lib/reuse.ts` (reuseRows/reuseMap via sameRow) every memo downstream misses.
+- [cmd] quote-vault local check: `wrangler d1 migrations apply quote-vault --local --persist-to <dir>` + `d1 execute --local --file .worktrees/quote-vault/quote-vault/data/import.sql`, then `wrangler dev --local --persist-to <dir> --var QV_PASSWORD:review QV_SECRET:<32+ chars> LOGIN_DELAY_MS:0 GUILD_ID:g1`; Playwright via playwright-core + ~/Library/Caches/ms-playwright/chromium-1255.
+- [trap] Playwright `page.route` does not see requests the quote-vault service worker makes; use a context with `serviceWorkers: 'block'` to fake API errors.
+- [trap] `fk do --allow` refuses rules containing quotes (`'Bash(node --test 'x':*)'`); allow the bare command prefix instead (`Bash(node --test:*)`).
+- [ruling] quote-vault undo (spec §6): closing/hiding the tab within 5 s keeps the quote; only the timer or a second delete sends DELETE.
+- [trap] fk do free workers repeatedly shipped: conditional hooks, inverted grid arrow keys, double safe-area/gutters, history `up` drift. Always read the diff and browser-check before commit.

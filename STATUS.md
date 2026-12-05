@@ -1,19 +1,21 @@
-# STATUS (updated 2026-12-02)
+# STATUS (updated 2026-12-05)
 Side: personal
-Stage: 6 ship+docs (art-pulse v2 live on production; device checks pending)
+Stage: 6 ship+docs (art-pulse + quote-vault polish live; device checks pending)
 
 ## Now
-- art-pulse v2 is live at https://sm-art-pulse.vercel.app (master `113af8c`, Vercel build Ready, functions in sin1). 324 tests, tsc, next build green.
-- v2 = one home for films/sites/people/notes (Notion Watch List + notepads + Discord imported once, no write-back). Spec `docs/superpowers/specs/2026-12-01-art-pulse-v2-design.md`, runbook `context-art-pulse/RUNBOOK.md` §2.
-- Neon production = exact copy of `dev` (scripts/copy-db.ts, verified: items 854, tags 161, people 23, watch_logs 3). v1 production data dropped by design.
-- Git: main checkout on `master` (= origin). Only other worktree: `.worktrees/quote-vault` on branch `quote-vault`. lnt hub pointer bumped and pushed.
-- quote-vault: unchanged; CI deploys on master pushes touching `quote-vault/`.
+- master `1c18a04` pushed = origin. Vercel (art-pulse) and GitHub Actions (quote-vault) deployed green.
+- art-pulse: mobile nav + Tìm/Lệnh split, perf pass (stable store rows, memo list, lighter stars, idle index), phone UI pass (U1–U7 + review fixes), save-on-leave for fields, undo for tag/person/log/archive, desktop ↑/↓ + heatmap keys. 528 tests, tsc, build green.
+- quote-vault: accent-free search, keyboard shortcuts + sheet a11y, undo delete (per spec §6), Discord source link, sentence split, review fixes; sw `qv-5`. 36 tests + Playwright (scratch wrangler dev, 232 real quotes) green.
+- Worktrees: `.worktrees/quote-vault` (holds private data, keep) + merged ones `ap-mobile-nav`, `ap-ui`, `qv-search`, `qv-keys`, `qv-actions` (cleanup pending author OK).
 
 ## Next
-1. RUNBOOK §2.8: open the app on iPhone and Mac (wipes v1 device data, keeps PIN); check lock, offline add/mark, no sideways scroll at phone width.
-2. RUNBOOK §3: retire old sources by hand (archive Cinematic Realm channels, delete Safe-text messages, stop writing to notepads/Notion).
-3. Optional: reset Neon `dev` from `production` once the test data is no longer needed.
+1. Device check on iPhone (open each app twice to pick up the new SW): art-pulse Add sheet top-anchored, selection bar, 20px gutters, undo toasts, phone Tìm Huỷ; quote-vault undo, 44px targets, sheet with keyboard.
+2. Desktop check: art-pulse ↑/↓ through the list and ‹ distance, heatmap arrows; quote-vault shortcuts.
+3. Remove merged worktrees + `orch/*` branches once the author says yes.
+4. RUNBOOK §3 (art-pulse): retire old sources by hand (Cinematic Realm channels, Safe-text messages, notepads/Notion).
+5. Optional: reset Neon `dev` from `production`.
 
 ## Open
+- art-pulse PIN screen (Lock.tsx) is still a div, not a dialog (focus, edge-swipe behind it) — deferred.
 - Repo `dtduong30/collect-spb` is PUBLIC. Decide: private repo, or split art-pulse out.
-- Discord env vars (`DISCORD_BOT_TOKEN`, `DISCORD_CHANNELS`) kept in Vercel on purpose for later; nothing reads them.
+- Discord env vars kept in Vercel on purpose; nothing reads them.
