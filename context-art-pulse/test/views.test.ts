@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, siteItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -278,6 +278,13 @@ describe('views.peopleList', () => {
     expect(result2.length).toBe(1);
     expect(result2[0].person.name).toBe('Hidden');
   });
+  it('private person with no items: shown when unlocked, hidden when locked', () => {
+    const s = makeStore([]);
+    s.people.set('p1', { ...base, id: 'p1', name: 'New', aliases: [], mergedInto: null, note: '', links: [], private: true });
+    expect(peopleList(s, allVis).map((x) => x.person.name)).toEqual(['New']);
+    const lockedVis = (it: Item) => !it.deletedAt && !it.private;
+    expect(peopleList(s, lockedVis)).toEqual([]);
+  });
 });
 
 describe('views.personItems', () => {
@@ -289,6 +296,28 @@ describe('views.personItems', () => {
     const { later, done } = personItems(s, allVis, 'p1');
     expect(later.map((x) => x.id)).toEqual(['i1']);
     expect(done.map((x) => x.id)).toEqual(['i2']);
+  });
+});
+
+describe('views.siteItems', () => {
+  it('watch items on the same site (mirrors merged), split later/done', () => {
+    const site = makeItem('s', { kind: 'site', url: 'https://missav.ws/' });
+    const s = makeStore([
+      site,
+      makeItem('a', { kind: 'watch', status: 'later', url: 'https://missav123.com/v/a' }),
+      makeItem('b', { kind: 'watch', status: 'watching', url: 'https://www.missav.ws/v/b' }),
+      makeItem('c', { kind: 'watch', status: 'done', url: 'https://missav.ws/v/c' }),
+      makeItem('d', { kind: 'watch', status: 'later', url: 'https://other.com/v/d' }),
+      makeItem('e', { kind: 'watch', status: 'later', url: 'https://missav.ws/v/e', archived: true }),
+    ]);
+    const { later, done } = siteItems(s, allVis, site);
+    expect(later.map((x) => x.id).sort()).toEqual(['a', 'b']);
+    expect(done.map((x) => x.id)).toEqual(['c']);
+  });
+  it('site without url → nothing', () => {
+    const site = makeItem('s', { kind: 'site', url: null });
+    const s = makeStore([site, makeItem('a', { kind: 'watch', url: 'https://x.com/a' })]);
+    expect(siteItems(s, allVis, site)).toEqual({ later: [], done: [] });
   });
 });
 

@@ -154,15 +154,13 @@ export function sitesByTag(s: Store, vis: (it: Item) => boolean): { tag: Tag | n
 
 export function peopleList(s: Store, vis: (it: Item) => boolean): { person: Person; n: number }[] {
   const visible = s.items.filter(vis).filter((i) => !i.archived);
-  // a person is visible when !private and has >= 1 visible item or no items;
-  // when locked (vis hides private items), a person whose items are all private is hidden
+  // a person with items shows when >= 1 is visible; one with no items follows the same 🔒 gate as an item
   const counts = new Map<string, number>();
   for (const it of visible) for (const p of it.people) counts.set(p, (counts.get(p) ?? 0) + 1);
   const anyItems = new Set(s.items.flatMap((i) => i.people));
   return [...s.people.values()]
     .filter((p) => !p.deletedAt && !p.mergedInto)
-    .filter((p) => !p.private || counts.has(p.id)) // a private person shows only when some item is visible
-    .filter((p) => !anyItems.has(p.id) || counts.has(p.id)) // no items -> visible; else >= 1 visible item
+    .filter((p) => counts.has(p.id) || (!anyItems.has(p.id) && vis(p as unknown as Item))) // vis reads only deletedAt/private
     .map((p) => ({ person: p, n: counts.get(p.id) ?? 0 }))
     .sort((a, b) => fold(a.person.name).localeCompare(fold(b.person.name)));
 }
@@ -175,6 +173,16 @@ export function personItems(s: Store, vis: (it: Item) => boolean, personId: stri
     later: items.filter((i) => i.status === 'later').sort(byAddedDesc),
     done: items.filter((i) => i.status === 'done').sort(byAddedDesc),
   };
+}
+
+// --- siteItems ---
+
+/** Watch links on a site's host (mirrors merged via siteOf key): not done = later, done = done. */
+export function siteItems(s: Store, vis: (it: Item) => boolean, site: Item): { later: Item[]; done: Item[] } {
+  if (!site.url) return { later: [], done: [] };
+  const k = siteOf(site.url).key;
+  const items = s.items.filter((i) => i.kind === 'watch' && i.url && !i.archived && vis(i) && siteOf(i.url).key === k).sort(byAddedDesc);
+  return { later: items.filter((i) => i.status !== 'done'), done: items.filter((i) => i.status === 'done') };
 }
 
 // --- recent ---

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store } from '@/lib/views';
-import { titleOf, shownRating, siteAction } from '@/lib/views';
+import type { Item } from '@/lib/types';
+import { titleOf, shownRating, siteAction, siteItems } from '@/lib/views';
 import { addTag, editItem, markWatched, setRating, removeTag, setPrivate } from '@/lib/actions';
 import { useMode, visible } from '@/lib/mode';
 import { LockIcon, UnlockIcon } from './Icons';
@@ -34,6 +35,19 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
   const mode = useMode();
   const { unlocked } = mode;
   const rel = useMemo(() => (item ? related(store, item, visible) : []), [store, item, mode]);
+  const onSite = useMemo(() => (item?.kind === 'site' ? siteItems(store, visible, item) : null), [store, item, mode]);
+  const siteGroup = (name: string, items: Item[]) => onItem && items.length > 0 && (
+    <div className="dt-section">
+      <span className="label">{name} · {items.length}</span>
+      <div className="rows">
+        {items.map((it) => (
+          <button key={it.id} type="button" className="row" onClick={() => onItem(it.id)}>
+            <span className="t">{titleOf(it)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const relatedSection = onItem && rel.length > 0 ? (
     <div className="dt-section dt-related">
       <span className="label">Liên quan</span>
@@ -344,6 +358,8 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
           <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
             onBlur={saveNote} />
         </div>
+        {siteGroup('SẼ XEM', onSite?.later ?? [])}
+        {siteGroup('ĐÃ XEM', onSite?.done ?? [])}
         {relatedSection}
       </div>
     );
