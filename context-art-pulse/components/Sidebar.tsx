@@ -6,7 +6,7 @@ import type { SavedFilter } from '@/lib/types';
 import type { ListWhich } from '@/lib/route';
 
 export const LIST_NAME: Record<Exclude<ListWhich, { filter: string }>, string> = {
-  later: 'Sẽ xem', watching: 'Đang xem', done: 'Đã xem', site: 'Site', person: 'Diễn viên', note: 'Note', review: 'Dọn', trash: 'Đã xoá', stats: 'Thống kê',
+  later: 'Sẽ xem', watching: 'Đang xem', done: 'Đã xem', site: 'Site', person: 'Diễn viên', note: 'Note', review: 'Dọn', trash: 'Đã xoá', stats: 'Thống kê', folder: 'Thư mục',
 };
 
 const same = (a: ListWhich, b: ListWhich) => (typeof a === 'string' ? a === b : typeof b !== 'string' && a.filter === b.filter);
@@ -39,6 +39,7 @@ export default function Sidebar({ counts, filters, active, unlocked, onOpen, onA
       {row('done', LIST_NAME.done, counts.done)}
       <div className="gap" />
       {row('site', LIST_NAME.site, counts.site)}
+      {counts.folder > 0 && row('folder', LIST_NAME.folder, counts.folder)}
       {row('person', LIST_NAME.person, counts.person)}
       {row('note', LIST_NAME.note, counts.note)}
       {filters.length > 0 && <div className="gap" />}

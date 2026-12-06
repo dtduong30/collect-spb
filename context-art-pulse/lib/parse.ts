@@ -52,7 +52,7 @@ export function isPlaylist(url: string): boolean {
 }
 
 // folder hosts get a fixed site; every other host collapses mirrors by label (porn93.cc = porn93.vip, missav123 = missav)
-const FOLDER_SITES: [RegExp, string][] = [[/mega\.nz/, 'Mega'], [/drive\.google|docs\.google/, 'Google Drive'], [/disk\.yandex/, 'Yandex Disk'], [/fshare/, 'Fshare'], [/mypikpak/, 'PikPak'], [/terabox/, 'TeraBox'], [/bunkr\./, 'Bunkr']];
+const FOLDER_SITES: [RegExp, string][] = [[/mega\.nz/, 'Mega'], [/drive\.google|docs\.google/, 'Google Drive'], [/disk\.yandex|yadi\.sk/, 'Yandex Disk'], [/fshare/, 'Fshare'], [/mypikpak/, 'PikPak'], [/terabox/, 'TeraBox'], [/bunkr\./, 'Bunkr']];
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 export function siteOf(url: string): { key: string; name: string; folder: boolean; domain: string } {

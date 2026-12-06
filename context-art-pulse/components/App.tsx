@@ -17,6 +17,7 @@ import RegisterSW from './RegisterSW';
 import List from './List';
 import Diary from './Diary';
 import Sites from './Sites';
+import Folders from './Folders';
 import People from './People';
 import Detail from './Detail';
 import ItemMenu from './ItemMenu';
@@ -234,6 +235,7 @@ export default function App() {
     : which === 'trash' ? <Trash store={store} />
     : which === 'stats' ? <Stats store={store} onOpen={openItem} />
     : which === 'review' ? <Review store={store} onDone={() => openList('later')} onAddPerson={addPerson} />
+    : which === 'folder' ? <Folders store={store} selectedId={selectedId} onOpen={openItem} />
     : <List key={typeof which === 'string' ? which : 'f:' + which.filter} store={store} which={which} selectedId={selectedId} onOpen={stable.openItem}
         onOpenReplace={stable.openItemReplace}
         selected={picked} onToggle={stable.toggle} selecting={selecting} />;

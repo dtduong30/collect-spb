@@ -1,12 +1,12 @@
 // App navigation state, mirrored to location.hash so back/forward work (spec §6.4).
-export type ListWhich = 'later' | 'watching' | 'done' | 'site' | 'person' | 'note' | 'review' | 'trash' | 'stats' | { filter: string };
+export type ListWhich = 'later' | 'watching' | 'done' | 'site' | 'person' | 'note' | 'review' | 'trash' | 'stats' | 'folder' | { filter: string };
 export type Route =
   | { view: 'home' }
   | { view: 'list'; which: ListWhich }
   | { view: 'item'; id: string; from: Route }
   | { view: 'person'; id: string; from: Route };
 
-const LISTS = ['later', 'watching', 'done', 'site', 'person', 'note', 'review', 'trash', 'stats'] as const;
+const LISTS = ['later', 'watching', 'done', 'site', 'person', 'note', 'review', 'trash', 'stats', 'folder'] as const;
 
 const whichToHash = (w: ListWhich) => (typeof w === 'string' ? w : 'f/' + encodeURIComponent(w.filter));
 function whichFromHash(s: string): ListWhich | null {

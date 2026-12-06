@@ -17,6 +17,7 @@ export type Counts = {
   person: number;
   note: number;
   review: number;
+  folder: number;
   filters: Record<string, number>;
 };
 
@@ -36,8 +37,29 @@ export function counts(s: Store, vis: (it: Item) => boolean): Counts {
     person: peopleList(s, vis).length,
     note: items.filter((i) => i.kind === 'note').length,
     review: items.filter((i) => i.review).length,
+    folder: items.filter(isFolder).length,
     filters,
   };
+}
+
+/** A folder link: a watch item whose format is 'folder' or whose url is a known folder host. */
+export function isFolder(it: Item): boolean {
+  return it.kind === 'watch' && (it.format === 'folder' || (!!it.url && siteOf(it.url).folder));
+}
+
+/** Live folder items grouped by the site's name (no url → 'Khác'), items newest first, groups by size desc then name. */
+export function folderGroups(s: Store, vis: (it: Item) => boolean): { name: string; items: Item[] }[] {
+  const live = s.items.filter(vis).filter((i) => !i.archived && !i.deletedAt);
+  const folderItems = live.filter(isFolder);
+  const byName = new Map<string, Item[]>();
+  for (const it of folderItems) {
+    const name = it.url ? siteOf(it.url).name : 'Khác';
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name)!.push(it);
+  }
+  const out = [...byName.entries()].map(([name, arr]) => ({ name, items: arr.sort(byAddedDesc) }));
+  out.sort((a, b) => b.items.length - a.items.length || fold(a.name).localeCompare(fold(b.name)));
+  return out;
 }
 
 // --- titleOf ---
@@ -53,12 +75,15 @@ export function titleOf(it: Item): string {
   return (slugLike || equalsLastSeg) && it.fetchedTitle ? it.fetchedTitle : it.title;
 }
 
-/** List search box: title, tag names or people names contain the query (accent-folded). */
+/** Folded text a list search box matches: title, tag names, people names, the link's site name (Mega, Missav…). */
+export function searchText(it: Item, s: Store): string {
+  return fold([titleOf(it), ...it.tags.map((t) => s.tags.get(t)?.name ?? t), ...it.people.map((p) => s.people.get(p)?.name ?? ''),
+    it.url ? siteOf(it.url).name : ''].join('\n'));
+}
+
 export function matchesText(it: Item, q: string, s: Store): boolean {
   const n = fold(q.trim());
-  if (!n) return true;
-  const names = [titleOf(it), ...it.tags.map((t) => s.tags.get(t)?.name ?? t), ...it.people.map((p) => s.people.get(p)?.name ?? '')];
-  return names.some((x) => fold(x).includes(n));
+  return !n || searchText(it, s).includes(n);
 }
 
 // --- shownRating ---

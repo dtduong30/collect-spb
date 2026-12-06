@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, siteItems, missingSite, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, siteItems, missingSite, folderGroups, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -348,6 +348,23 @@ describe('views.missingSite', () => {
   });
 });
 
+describe('views.folderGroups', () => {
+  it('folder hosts + format folder, grouped by service, biggest first; archived and non-folders out; counts.folder agrees', () => {
+    const s = makeStore([
+      makeItem('m1', { url: 'https://mega.nz/folder/a', addedAt: '2026-01-01T00:00:00Z' }),
+      makeItem('m2', { url: 'https://mega.nz/folder/b', addedAt: '2026-01-02T00:00:00Z' }),
+      makeItem('y', { url: 'https://yadi.sk/d/x' }),
+      makeItem('f', { url: 'https://missav.ws/v/1', format: 'folder' }),
+      makeItem('c', { url: 'https://missav.ws/v/2', format: 'clip' }),
+      makeItem('ar', { url: 'https://mega.nz/folder/z', archived: true }),
+      makeItem('st', { kind: 'site', url: 'https://mega.nz' }),
+    ]);
+    const g = folderGroups(s, allVis);
+    expect(g.map((x) => [x.name, x.items.map((i) => i.id)])).toEqual([['Mega', ['m2', 'm1']], ['Missav', ['f']], ['Yandex Disk', ['y']]]);
+    expect(counts(s, allVis).folder).toBe(4);
+  });
+});
+
 describe('views.recent', () => {
   it('returns n most recent items', () => {
     const s = makeStore([
@@ -484,6 +501,11 @@ describe('views.matchesText', () => {
     expect(matchesText(bg, 'hai huoc', s)).toBe(true);
     expect(matchesText(bg, 'tran', s)).toBe(true);
     expect(matchesText(bg, 'xyz', s)).toBe(false);
+  });
+  it('matches the site name of the link (mega, fshare, missav mirror)', () => {
+    expect(matchesText(makeItem('m', { url: 'https://mega.nz/folder/abc' }), 'mega', s)).toBe(true);
+    expect(matchesText(makeItem('f', { url: 'https://www.fshare.vn/folder/x' }), 'fshare', s)).toBe(true);
+    expect(matchesText(makeItem('v', { url: 'https://missav123.com/v/1' }), 'missav', s)).toBe(true);
   });
   it('blank query matches everything', () => {
     expect(matchesText(bg, '  ', s)).toBe(true);

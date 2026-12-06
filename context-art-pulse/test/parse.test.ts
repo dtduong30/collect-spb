@@ -84,6 +84,11 @@ describe('urls and sites', () => {
     expect(siteOf('https://clip00.test').key).not.toBe(siteOf('https://clip93.test').key);
     expect(siteOf('https://mega.nz/x')).toMatchObject({ name: 'Mega', folder: true });
   });
+  it('yadi.sk and disk.yandex tlds', () => {
+    expect(siteOf('https://yadi.sk/d/abc')).toMatchObject({ name: 'Yandex Disk', folder: true });
+    expect(siteOf('https://disk.yandex.ru/folder/abc')).toMatchObject({ name: 'Yandex Disk', folder: true });
+    expect(siteOf('https://disk.yandex.com/folder/abc')).toMatchObject({ name: 'Yandex Disk', folder: true });
+  });
 });
 
 describe('person links', () => {

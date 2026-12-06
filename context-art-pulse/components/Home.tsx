@@ -46,6 +46,7 @@ export default function Home({
         {tile('watching', LIST_NAME.watching, counts.watching)}
         {tile('done', LIST_NAME.done, counts.done)}
         {tile('site', LIST_NAME.site, counts.site)}
+        {counts.folder > 0 && tile('folder', LIST_NAME.folder, counts.folder)}
         {tile('person', LIST_NAME.person, counts.person)}
         {tile('note', LIST_NAME.note, counts.note)}
         {filters.map((f) => tile({ filter: f.name }, f.name, counts.filters[f.name] ?? 0))}

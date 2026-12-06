@@ -1,15 +1,14 @@
 'use client';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { Store, Which } from '@/lib/views';
-import { listOf, shownRating, titleOf } from '@/lib/views';
+import { listOf, searchText, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
 import { weightedPick } from '@/lib/discover';
-import type { Item, Format, TagGroup, WatchLog } from '@/lib/types';
+import type { Item, WatchLog } from '@/lib/types';
 import Stars from './Stars';
-import { GROUPS, GROUP_NAME, groupOf } from '@/lib/tagGroup';
-import { setTagGroup } from '@/lib/actions';
 import { isEditableKey, dialogOpen } from '@/lib/keyboard';
+import { useListFilter } from './ListFilter';
 import './List.css';
 
 type Props = {
@@ -25,9 +24,6 @@ type Props = {
   /** Chọn mode (phone): a tap toggles instead of opening */
   selecting?: boolean;
 };
-
-const FORMATS: (Format | 'all')[] = ['all', 'film', 'series', 'clip', 'playlist', 'folder'];
-const FORMAT_NAME: Record<Format | 'all', string> = { all: 'Tất cả', film: 'Phim lẻ', series: 'Phim bộ', clip: 'Clip', playlist: 'Playlist', folder: 'Thư mục' };
 
 type RowActs = { click(e: React.MouseEvent, id: string): void; down(id: string): void; up(): void };
 type RowProps = { it: Item; rating: number | null; current: boolean; picked?: boolean; acts: RowActs };
@@ -79,16 +75,14 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
   }), []);
   const [q, setQ] = useState('');
   const dq = useDeferredValue(q); // typing stays instant; the 700-row filter runs at lower priority
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [selFormat, setSelFormat] = useState<Format | null>(null);
-  const [selTags, setSelTags] = useState<string[]>([]);
 
   const mode = useMode();
   const whichKey = typeof which === 'string' ? which : 'f:' + which.filter; // a filter's object is re-parsed from the hash on every route
   const base = useMemo(() => listOf(store, visible, which as Which), [store, whichKey, mode]);
-  // folded title + tag names + people names per row, built once per store change instead of on every keystroke
-  const hay = useMemo(() => new Map(base.map((it) => [it.id, fold([titleOf(it),
-    ...it.tags.map((t) => store.tags.get(t)?.name ?? t), ...it.people.map((p) => store.people.get(p)?.name ?? '')].join('\n'))])), [base, store]);
+  // searchText per row, built once per store change instead of on every keystroke
+  const hay = useMemo(() => new Map(base.map((it) => [it.id, searchText(it, store)])), [base, store]);
+  // shared ≡ filter (format chips when this list shows them, tag chips + regroup)
+  const { button: filterButton, panel: filterPanel, keep: keepFilter, active } = useListFilter(base, store, { formats: which !== 'note' });
   const ratings = useMemo(() => {
     const byItem = new Map<string, WatchLog[]>();
     for (const l of store.logs) { const a = byItem.get(l.itemId); if (a) a.push(l); else byItem.set(l.itemId, [l]); }
@@ -98,11 +92,10 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
     const n = fold(dq.trim());
     return base.filter((it) => {
       if (n && !hay.get(it.id)!.includes(n)) return false;
-      if (selFormat && it.format !== selFormat) return false;
-      if (selTags.length && !selTags.every((t) => it.tags.includes(t))) return false;
+      if (!keepFilter(it)) return false;
       return true;
     });
-  }, [base, hay, dq, selFormat, selTags]);
+  }, [base, hay, dq, keepFilter]);
 
   // keyboard navigation on desktop (≥ 900px): ↑/↓ opens prev/next row in Detail via replace history
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -136,29 +129,6 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
     return () => window.removeEventListener('keydown', onKey);
   }, [rows, selectedId, onOpenReplace, selecting]);
 
-  // tags of this list, most used first (ties alphabetical)
-  const allTags = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const it of base) for (const t of it.tags) n.set(t, (n.get(t) ?? 0) + 1);
-    const name = (t: string) => store.tags.get(t)?.name ?? t;
-    return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || fold(name(a)).localeCompare(fold(name(b))));
-  }, [base, store]);
-  // one row per group; each row shows its most used tags (picked ones first) until "+N" opens it
-  const [opened, setOpened] = useState<Set<TagGroup>>(new Set());
-  const [regroup, setRegroup] = useState<string | null>(null);
-  const TOP = 6;
-  const byGroup = GROUPS.map((g) => {
-    const all = allTags.filter((t) => { const tag = store.tags.get(t); return tag ? groupOf(tag) === g : g === 'other'; });
-    const ordered = [...all.filter((t) => selTags.includes(t)), ...all.filter((t) => !selTags.includes(t))];
-    return { g, all, shown: opened.has(g) ? ordered : ordered.slice(0, Math.max(TOP, selTags.filter((t) => all.includes(t)).length)) };
-  }).filter((r) => r.all.length > 0);
-  // long-press (touch) or right-click (desktop) on a tag opens the group picker for it
-  const hold = useRef<{ t?: ReturnType<typeof setTimeout>; fired?: boolean }>({});
-  const holdStart = (id: string) => { hold.current.fired = false; hold.current.t = setTimeout(() => { hold.current.fired = true; setRegroup(id); }, 450); };
-  const holdEnd = () => clearTimeout(hold.current.t);
-  const active = (selFormat ? 1 : 0) + selTags.length;
-
-  const hasFormats = which !== 'note';
   const diceRef = useRef<Item | null>(null);
   const roll = () => {
     const pick = weightedPick(rows, diceRef.current ?? undefined);
@@ -166,39 +136,12 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
     diceRef.current = pick;
     onOpen(pick.id);
   };
-  const toggleTag = (t: string) => setSelTags((cur) => cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]);
-
-  // Close regroup on Esc key
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setRegroup(null);
-    };
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  }, [regroup]);
-
-  // Close regroup on outside click
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (regroup && target && !target.closest('.lst-regroup')) setRegroup(null);
-    };
-    addEventListener('click', onClick);
-    return () => removeEventListener('click', onClick);
-  }, [regroup]);
-
   return (
     <div className="lst">
       <div className="lst-top">
         <input className="lst-search" type="search" placeholder="Tìm" aria-label="Tìm trong danh sách" autoComplete="off"
           value={q} onChange={(e) => setQ(e.target.value)} />
-        {(hasFormats || allTags.length > 0) && (
-          <button type="button" className={'icon lst-filter' + (active ? ' on' : '')} aria-expanded={filterOpen}
-            aria-label="Lọc" onClick={() => setFilterOpen((v) => !v)}>
-            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-            {active > 0 && !filterOpen && <span className="lst-count">{active}</span>}
-          </button>
-        )}
+        {filterButton}
         {rows.length >= 2 && (
           <button type="button" className="icon lst-dice" aria-label="🎲" onClick={roll}>
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -211,52 +154,14 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
           </button>
         )}
       </div>
-      {filterOpen && (
-        <div className="lst-chips">
-          {hasFormats && (
-            <div className="lst-chiprow">
-              {FORMATS.filter((f) => f !== 'all').map((f) => (
-                <button key={f} type="button" className={'chip' + (selFormat === f ? ' on' : '')} aria-pressed={selFormat === f}
-                  onClick={() => setSelFormat(selFormat === f ? null : (f as Format))}>{FORMAT_NAME[f]}</button>
-              ))}
-            </div>
-          )}
-          {byGroup.map(({ g, all, shown }) => (
-            <div key={g} className="lst-group">
-              <span className="label lst-glabel">{GROUP_NAME[g]}</span>
-              <div className="lst-chiprow">
-                {shown.map((t) => (
-                  <button key={t} type="button" className={'chip' + (selTags.includes(t) ? ' on' : '') + (regroup === t ? ' hold' : '')}
-                    aria-pressed={selTags.includes(t)}
-                    onPointerDown={() => holdStart(t)} onPointerUp={holdEnd} onPointerLeave={holdEnd} onPointerCancel={holdEnd}
-                    onContextMenu={(e) => { e.preventDefault(); setRegroup(t); }}
-                    onClick={() => { if (hold.current.fired) { hold.current.fired = false; return; } toggleTag(t); }}>
-                    {store.tags.get(t)?.name ?? t}
-                  </button>
-                ))}
-                {all.length > shown.length && (
-                  <button type="button" className="chip more" onClick={() => setOpened((o) => new Set(o).add(g))}>+{all.length - shown.length}</button>
-                )}
-              </div>
-              {regroup && all.includes(regroup) && (
-                <div className="lst-regroup">
-                  {GROUPS.map((to) => (
-                    <button key={to} type="button" className={'chip' + (to === g ? ' on' : '')}
-                      onClick={() => { void setTagGroup(regroup, to); setRegroup(null); }}>{GROUP_NAME[to]}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {filterPanel}
       <div className="rows" ref={rowsRef}>
         {rows.map((it) => (
           <Row key={it.id} it={it} rating={ratings.get(it.id) ?? null} current={selectedId === it.id}
             picked={selected ? selected.has(it.id) : undefined} acts={acts} />
         ))}
       </div>
-      {(q.trim() || selFormat || selTags.length > 0) && rows.length === 0 && <p className="dia-none">Không thấy.</p>}
+      {(q.trim() || active > 0) && rows.length === 0 && <p className="dia-none">Không thấy.</p>}
     </div>
   );
 }
