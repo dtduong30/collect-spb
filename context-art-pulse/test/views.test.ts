@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, siteItems, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
+import { counts, titleOf, shownRating, listOf, diary, sitesByTag, peopleList, personItems, siteItems, missingSite, recent, siteAction, matchesFilter, filmHosts, reviewQueue, suggestPeople, matchesText, type Store } from '../lib/views';
 import type { Item, WatchLog, Person, Tag, SavedFilter } from '../lib/types';
 
 const base = { updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, seq: 1 };
@@ -314,10 +314,37 @@ describe('views.siteItems', () => {
     expect(later.map((x) => x.id).sort()).toEqual(['a', 'b']);
     expect(done.map((x) => x.id)).toEqual(['c']);
   });
+  it('query filters by title, code and person name (accent-free)', () => {
+    const site = makeItem('s', { kind: 'site', url: 'https://missav.ws/' });
+    const s = makeStore([
+      site,
+      makeItem('a', { kind: 'watch', status: 'later', url: 'https://missav.ws/v/a', title: 'Bố Già' }),
+      makeItem('b', { kind: 'watch', status: 'later', url: 'https://missav.ws/v/b', code: 'SSIS-001' }),
+      makeItem('c', { kind: 'watch', status: 'done', url: 'https://missav.ws/v/c', people: ['p1'] }),
+    ]);
+    s.people.set('p1', { id: 'p1', name: 'Mia Malkova', aliases: [] } as unknown as Person);
+    expect(siteItems(s, allVis, site, 'bo gia').later.map((x) => x.id)).toEqual(['a']);
+    expect(siteItems(s, allVis, site, 'ssis').later.map((x) => x.id)).toEqual(['b']);
+    expect(siteItems(s, allVis, site, 'malkova').done.map((x) => x.id)).toEqual(['c']);
+    expect(siteItems(s, allVis, site, '  ').later).toHaveLength(2);
+  });
   it('site without url → nothing', () => {
     const site = makeItem('s', { kind: 'site', url: null });
     const s = makeStore([site, makeItem('a', { kind: 'watch', url: 'https://x.com/a' })]);
     expect(siteItems(s, allVis, site)).toEqual({ later: [], done: [] });
+  });
+});
+
+describe('views.missingSite', () => {
+  const sites = [makeItem('s', { kind: 'site', url: 'https://missav.ws/' })];
+  it('link on a site not in Sites → name + home url', () => {
+    expect(missingSite(sites, 'Some film https://www.javhd.com/v/123')).toEqual({ name: 'Javhd', url: 'https://www.javhd.com' });
+  });
+  it('mirror of an existing site, plain text, or a deleted site', () => {
+    expect(missingSite(sites, 'https://missav123.com/v/a')).toBeNull();
+    expect(missingSite(sites, 'just a title')).toBeNull();
+    expect(missingSite([makeItem('s', { kind: 'site', url: 'https://javhd.com', deletedAt: '2026-01-01T00:00:00Z' })], 'https://javhd.com/v/1'))
+      .toEqual({ name: 'Javhd', url: 'https://javhd.com' });
   });
 });
 

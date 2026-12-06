@@ -177,11 +177,13 @@ export function personItems(s: Store, vis: (it: Item) => boolean, personId: stri
 
 // --- siteItems ---
 
-/** Watch links on a site's host (mirrors merged via siteOf key): not done = later, done = done. */
-export function siteItems(s: Store, vis: (it: Item) => boolean, site: Item): { later: Item[]; done: Item[] } {
+/** Watch links on a site's host (mirrors merged via siteOf key): not done = later, done = done. q filters by title/code/people. */
+export function siteItems(s: Store, vis: (it: Item) => boolean, site: Item, q = ''): { later: Item[]; done: Item[] } {
   if (!site.url) return { later: [], done: [] };
   const k = siteOf(site.url).key;
-  const items = s.items.filter((i) => i.kind === 'watch' && i.url && !i.archived && vis(i) && siteOf(i.url).key === k).sort(byAddedDesc);
+  const f = fold(q.trim());
+  const hay = (i: Item) => fold([titleOf(i), i.code ?? '', ...i.people.map((p) => s.people.get(p)?.name ?? '')].join(' '));
+  const items = s.items.filter((i) => i.kind === 'watch' && i.url && !i.archived && vis(i) && siteOf(i.url).key === k && (!f || hay(i).includes(f))).sort(byAddedDesc);
   return { later: items.filter((i) => i.status !== 'done'), done: items.filter((i) => i.status === 'done') };
 }
 
@@ -189,6 +191,17 @@ export function siteItems(s: Store, vis: (it: Item) => boolean, site: Item): { l
 
 export function recent(s: Store, vis: (it: Item) => boolean, n: number): Item[] {
   return s.items.filter(vis).filter((i) => !i.archived).sort(byAddedDesc).slice(0, n);
+}
+
+/** First link in `text` whose site (siteOf key, mirrors merged) has no live site item → its name + home url, else null. */
+export function missingSite(items: Item[], text: string): { name: string; url: string } | null {
+  const raw = text.match(/https?:\/\/\S+/)?.[0];
+  if (!raw) return null;
+  let origin: string;
+  try { origin = new URL(raw).origin; } catch { return null; }
+  const { key, name } = siteOf(origin);
+  if (!key || items.some((i) => i.kind === 'site' && !i.deletedAt && i.url && siteOf(i.url).key === key)) return null;
+  return { name, url: origin };
 }
 
 // --- siteAction ---

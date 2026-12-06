@@ -33,6 +33,7 @@ import UndoToast from './UndoToast';
 import Trash from './Trash';
 import Stats from './Stats';
 
+const NO_ITEMS: never[] = [];
 /** setPicked updater: keep the same empty Set so memoized children see no change */
 const clearPicked = (s: Set<string>) => (s.size ? new Set<string>() : s);
 type AddKind = 'watch' | 'site' | 'person' | 'note';
@@ -290,7 +291,7 @@ export default function App() {
         )}
       </section>
       {pin && <Lock change={pin === 'change'} onClose={() => setPin(null)} />}
-      <Add open={addOpen} startKind={addKind} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={hosts}
+      <Add open={addOpen} startKind={addKind} onClose={() => setAddOpen(false)} isPrivate={mode.unlocked && mode.scope !== 'public'} filmHosts={hosts} items={store?.items ?? NO_ITEMS}
         onSaved={(id, existed, kind) => {
           if (kind === 'person') { if (existed) openPerson(id); }
           else if (kind === 'note') { setAddOpen(false); openItem(id); }

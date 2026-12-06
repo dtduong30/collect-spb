@@ -35,7 +35,8 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
   const mode = useMode();
   const { unlocked } = mode;
   const rel = useMemo(() => (item ? related(store, item, visible) : []), [store, item, mode]);
-  const onSite = useMemo(() => (item?.kind === 'site' ? siteItems(store, visible, item) : null), [store, item, mode]);
+  const [siteQ, setSiteQ] = useState('');
+  const onSite = useMemo(() => (item?.kind === 'site' ? siteItems(store, visible, item, siteQ) : null), [store, item, mode, siteQ]);
   const siteGroup = (name: string, items: Item[]) => onItem && items.length > 0 && (
     <div className="dt-section">
       <span className="label">{name} · {items.length}</span>
@@ -358,6 +359,12 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
           <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
             onBlur={saveNote} />
         </div>
+        {onItem && (siteQ || (onSite && onSite.later.length + onSite.done.length > 0)) && (
+          <div className="dt-section">
+            <input className="dt-field" type="search" value={siteQ} onChange={(e) => setSiteQ(e.target.value)}
+              placeholder="Lọc link" aria-label="Lọc link trên site này" />
+          </div>
+        )}
         {siteGroup('SẼ XEM', onSite?.later ?? [])}
         {siteGroup('ĐÃ XEM', onSite?.done ?? [])}
         {relatedSection}

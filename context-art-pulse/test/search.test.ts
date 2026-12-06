@@ -37,6 +37,11 @@ describe('search', () => {
     expect(search(ix, 'fc2 3692007', all).watch).toHaveLength(1);
     expect(search(ix, '3692007', all).watch).toHaveLength(1);
   });
+  it('site name finds links on that site, typo too (misav → missav123)', () => {
+    const ix = buildIndex([item('a', { url: 'https://missav123.com/v/x' }), item('b', { url: 'https://other.com/v/y' })], ctx());
+    expect(search(ix, 'missav', all).watch.map((x) => x.id)).toEqual(['a']);
+    expect(search(ix, 'misav', all).watch.map((x) => x.id)).toEqual(['a']);
+  });
   it('splits watch and source', () => {
     const ix = buildIndex([item('a', { title: 'foo' }), item('b', { title: 'foo', kind: 'site' })], ctx());
     const r = search(ix, 'foo', all);

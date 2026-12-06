@@ -8,6 +8,7 @@
 .add-body { display: grid; gap: 24px; padding: 24px 28px 26px 24px; }
 .add-body sakuga-tabs { justify-self: start; max-width: 100%; }
 .add-body sakuga-input { display: block; --sk-input-width: 100%; }
+.add-site { justify-self: start; margin-top: -12px; }
 .add-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
 .add-cancel { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; color: var(--text);
   font: 500 15px/1 var(--sans); transition: border-color var(--t), color var(--t); }

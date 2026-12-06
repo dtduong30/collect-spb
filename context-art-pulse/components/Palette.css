@@ -115,14 +115,17 @@
     width: 100%;
     max-width: none;
     height: 100vh;
+    height: 100dvh; /* 100vh is taller than the visible area while the browser bars show */
     max-height: none;
     border-radius: 0;
     transform: none;
     padding-top: env(safe-area-inset-top);
   }
-  .palette-bar { padding: 8px; }
+  /* only the results scroll, so the Tìm bar never scrolls away */
+  .palette-dlg[open] { display: flex; flex-direction: column; overflow: hidden; }
+  .palette-bar { padding: 8px; flex: none; }
   .palette-close { display: inline-flex; }
-  .palette-results { max-height: none; }
+  .palette-results { max-height: none; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
   /* Lệnh: bottom sheet, thumb reach, no keyboard */
   .palette-dlg.cmds {
     top: auto;

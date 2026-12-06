@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
 import { fold } from './fold';
+import { siteOf } from './parse';
 import type { Item, Person, Tag } from './types';
 
 type Ctx = { people: Map<string, Person>; tags: Map<string, Tag> };
@@ -22,6 +23,7 @@ function fields(ctx: Ctx) {
       case 'code': return codeText(it.code);
       case 'people': return names(ctx.people, it.people);
       case 'tags': return names(ctx.tags, it.tags);
+      case 'site': { if (!it.url) return ''; const x = siteOf(it.url); return `${x.key} ${x.domain}`; }
       default: return String((it as Record<string, unknown>)[f] ?? '');
     }
   };
@@ -31,7 +33,7 @@ const docBoost = (it: Item) => (it.status === 'later' || it.status === 'watching
 
 export function buildIndex(items: Item[], ctx: Ctx): Index {
   const ms = new MiniSearch<Item>({
-    fields: ['title', 'fetchedTitle', 'code', 'keyword', 'people', 'tags', 'note'],
+    fields: ['title', 'fetchedTitle', 'code', 'keyword', 'people', 'tags', 'note', 'site'],
     extractField: fields(ctx), ...opts,
   });
   const ix: Index = {
