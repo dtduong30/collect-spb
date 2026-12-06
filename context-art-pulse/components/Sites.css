@@ -9,4 +9,4 @@
 
 @media (prefers-reduced-motion: reduce) { .sit .row { transition: none; } }
 /* rows run edge to edge; everything else keeps the shared 20px gutter */
-.sit > :not(.rows):not(.sit-group), .sit .label { padding-inline: 20px; }
+.sit > :not(.rows):not(.sit-group):not(.lst-top), .sit .label { padding-inline: 20px; }

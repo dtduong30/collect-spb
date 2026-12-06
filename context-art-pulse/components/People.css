@@ -6,4 +6,4 @@
 
 @media (prefers-reduced-motion: reduce) { .ppl .row { transition: none; } }
 /* rows run edge to edge; everything else keeps the shared 20px gutter */
-.ppl > :not(.rows):not(.ppl-group), .ppl .label { padding-inline: 20px; }
+.ppl > :not(.rows):not(.ppl-group):not(.lst-top), .ppl .label { padding-inline: 20px; }
