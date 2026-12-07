@@ -32,3 +32,8 @@
 - [trap] `fk do --allow` refuses rules containing quotes (`'Bash(node --test 'x':*)'`); allow the bare command prefix instead (`Bash(node --test:*)`).
 - [ruling] quote-vault undo (spec §6): closing/hiding the tab within 5 s keeps the quote; only the timer or a second delete sends DELETE.
 - [trap] fk do free workers repeatedly shipped: conditional hooks, inverted grid arrow keys, double safe-area/gutters, history `up` drift. Always read the diff and browser-check before commit.
+- [cmd] Purge art-pulse soft-deleted rows: trigger `ap_soft_delete` (db/012) turns DELETE into soft delete. In one txn: Neon backup branch first, `ALTER TABLE x DISABLE TRIGGER ap_soft_delete`, delete `deleted_at IS NOT NULL` (watch_logs before items, FK), re-enable.
+- [cmd] art-pulse UI check without DB: in worktree `SESSION_SECRET=<40 chars> npx next dev -p 3123`; cookie `ap_session` = `signSession(secret)` (lib/auth.ts); Playwright context `serviceWorkers:'block'`, route `/api/sync` to fixture rows, `/api/ids` → 503. playwright-core from `~/.npm/_npx/*/node_modules`, executablePath = ms-playwright chromium_headless_shell-1255.
+- [ruling] art-pulse folder links (Mega/Drive/Yandex/Fshare…) show in Thư mục AND in their status list; one shared ≡ filter (format + tag-group chips) on every tab with tags; People = search only (author, 2026-12-06).
+- [trap] art-pulse copy audit test fails UI labels over 3 words ("Lọc link trên site này" → "Lọc link").
+- [trap] zsh: unquoted `grep --include=*.sql` errors "no matches found"; quote the glob.

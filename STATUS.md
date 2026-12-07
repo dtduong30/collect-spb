@@ -1,20 +1,20 @@
-# STATUS (updated 2026-12-05)
+# STATUS (updated 2026-12-07)
 Side: personal
-Stage: 6 ship+docs (art-pulse + quote-vault polish live; device checks pending)
+Stage: 6 ship+docs (art-pulse list/search/filter batch live; device checks pending)
 
 ## Now
-- master `1c18a04` pushed = origin. Vercel (art-pulse) and GitHub Actions (quote-vault) deployed green.
-- art-pulse: mobile nav + Tìm/Lệnh split, perf pass (stable store rows, memo list, lighter stars, idle index), phone UI pass (U1–U7 + review fixes), save-on-leave for fields, undo for tag/person/log/archive, desktop ↑/↓ + heatmap keys. 528 tests, tsc, build green.
-- quote-vault: accent-free search, keyboard shortcuts + sheet a11y, undo delete (per spec §6), Discord source link, sentence split, review fixes; sw `qv-5`. 36 tests + Playwright (scratch wrangler dev, 232 real quotes) green.
-- Worktrees: only `.worktrees/quote-vault` (holds private data, keep); merged worktrees and `orch/*` branches removed.
+- master `634f29d` pushed = origin; Vercel deployed green. Hub at f5d5e0f.
+- art-pulse this session: filter box on site page, palette fuzzy search by site, "+ Tạo site" chip in Add, phone palette search bar fix, search boxes on Sites/Diễn viên, list search matches site name, new Thư mục tab (folder links by service), shared ≡ filter (ListFilter.tsx) on List/Đã xem/Sites/Thư mục. 542 tests, tsc green.
+- Worktrees: only `.worktrees/quote-vault` (private data, keep).
 
 ## Next
-1. Device check on iPhone (open each app twice to pick up the new SW): art-pulse Add sheet top-anchored, selection bar, 20px gutters, undo toasts, phone Tìm Huỷ; quote-vault undo, 44px targets, sheet with keyboard.
-2. Desktop check: art-pulse ↑/↓ through the list and ‹ distance, heatmap arrows; quote-vault shortcuts.
-3. RUNBOOK §3 (art-pulse): retire old sources by hand (Cinematic Realm channels, Safe-text messages, notepads/Notion).
-4. Optional: reset Neon `dev` from `production`.
+1. Mở link not clickable on desktop for item `i_h8p8qbx0q1sb3ms50kvxz133dz`: ask author if its Link starts with `https://`. Playwright shows https links open fine. If scheme missing: `normLink` in Detail `saveUrl` + href.
+2. iPhone check (reopen app twice for new SW): ≡ filter panel scroll, long-press tag regroup, add-site chip, palette search bar; plus older items (Add sheet, selection bar, undo toasts).
+3. Desktop check: ↑/↓ through list, heatmap arrows; quote-vault shortcuts.
+4. RUNBOOK §3 (art-pulse): retire old sources by hand.
+5. Optional: purge soft-deleted rows on prod (recipe in FACTS); reset Neon `dev` from `production`.
 
 ## Open
-- art-pulse PIN screen (Lock.tsx) is still a div, not a dialog (focus, edge-swipe behind it) — deferred.
+- art-pulse PIN screen (Lock.tsx) is still a div, not a dialog — deferred.
 - Repo `dtduong30/collect-spb` is PUBLIC. Decide: private repo, or split art-pulse out.
 - Discord env vars kept in Vercel on purpose; nothing reads them.
