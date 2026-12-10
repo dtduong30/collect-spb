@@ -118,7 +118,7 @@ describe('GET /api/cron', () => {
   it('cron route checks at most 90', async () => {
     const res = await stripped(await cronGET());
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ link_check: { alive: 0, dead: 0, unknown: 0 } });
+    expect(res.json).toEqual({ link_check: { alive: 0, dead: 0, unknown: 0 }, purged: 0 });
     expect(checkLinks).toHaveBeenCalledTimes(1);
     expect(checkLinks).toHaveBeenCalledWith(h.db, 'cron', 90);
   });

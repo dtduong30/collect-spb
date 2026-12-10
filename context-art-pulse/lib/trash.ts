@@ -38,5 +38,5 @@ export async function purge(ids: string[]): Promise<void> {
     };
   });
   const logs = await db.watch_logs.where('itemId').anyOf(ids).toArray();
-  await updateMany('watch_logs', logs.map((l) => l.id), (cur) => (cur ? { ...cur, deletedAt: now } : undefined));
+  await updateMany('watch_logs', logs.map((l) => l.id), (cur) => (cur ? { ...cur, rating: null, note: '', deletedAt: now } : undefined));
 }

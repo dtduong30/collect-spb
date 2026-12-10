@@ -22,7 +22,7 @@ import People from './People';
 import Detail from './Detail';
 import ItemMenu from './ItemMenu';
 import ListBar from './ListBar';
-import { BackIcon, PlusIcon, SearchIcon } from './Icons';
+import { BackIcon, BookmarkIcon, EyeIcon, HomeIcon, PlusIcon, SearchIcon } from './Icons';
 import { pushRecent } from '@/lib/recent';
 import PersonPage from './PersonPage';
 import Review from './Review';
@@ -129,22 +129,24 @@ export default function App() {
 
   // Each history entry remembers how many steps back its ‹ button goes: a list goes up to Home, an item or
   // person goes up to the list it was opened from (route.from), past any item → item hops in between.
-  // ponytail: a list opened from a detail counts from the detail, not Home; nothing on the phone does that today.
+  // `h` = steps back to Home (tab bar), so a list opened from a detail still goes ‹ to Home; 0 on a deep link: never walk out of the app.
   const go = (r: Route, replace?: boolean) => {
     if (toHash(r) === (location.hash || '#/')) return;
     const cur: number = history.state?.up ?? 0;
     const inDetail = route.view === 'item' || route.view === 'person';
     const sameDetail = inDetail && (r.view === 'item' || r.view === 'person');
     // replacing the current entry keeps its ‹ distance; a new entry is one step further
-    const up = r.view === 'home' ? 0 : r.view === 'list' ? (route.view === 'home' ? 1 : cur + 1) : replace && sameDetail ? cur : inDetail ? cur + 1 : 1;
+    const h = r.view === 'home' ? 0 : replace && sameDetail ? (history.state?.h ?? 0) : (history.state?.h ?? 0) + 1;
+    const up = r.view === 'home' ? 0 : r.view === 'list' ? h : replace && sameDetail ? cur : inDetail ? cur + 1 : 1;
     if (replace && sameDetail) {
-      history.replaceState({ up }, '', toHash(r));
+      history.replaceState({ up, h }, '', toHash(r));
       setRoute(r);
     } else {
       location.hash = toHash(r);
-      history.replaceState({ up }, '');
+      history.replaceState({ up, h }, '');
     }
   };
+  const goHome = () => { const n = history.state?.h; if (n) history.go(-n); else go({ view: 'home' }); };
   // ‹ button; a deep link has no history to walk back, so it swaps in the target instead
   const goUp = (to: Route) => { const n = history.state?.up; if (n) history.go(-n); else location.replace(toHash(to)); };
   const openList = (w: ListWhich) => go({ view: 'list', which: w });
@@ -253,10 +255,10 @@ export default function App() {
         onOpen={openList} onAdd={addAny} onPalette={search} onCommands={() => setPalette('commands')} onLock={onLock}
         reloading={reloading} onReload={onReload} />
       <Home counts={view.counts} filters={view.filters} recent={view.recent} unlocked={mode.unlocked}
-        onOpen={openList} onItem={openItem} onAdd={addAny} onPalette={search} onCommands={() => setPalette('commands')} onLock={onLock}
+        onOpen={openList} onItem={openItem} onCommands={() => setPalette('commands')} onLock={onLock}
         memory={view.memory} onDice={onDice} />
       <section className="list" key={'l' + toHash({ view: 'list', which })}>
-        <ListBar title={listName(which)} onBack={() => goUp({ view: 'home' })} onSearch={search} onAdd={() => addHere(which)}
+        <ListBar title={listName(which)} onBack={() => goUp({ view: 'home' })}
           selecting={selecting} onSelect={canSelect ? () => { if (selecting) setPicked(new Set()); setSelecting(!selecting); } : undefined} />
         {middle}
         {emptyHere && (
@@ -274,12 +276,6 @@ export default function App() {
             <button type="button" className="nav-back" onClick={() => goUp(route.from)}>
               <BackIcon size={22} />{route.from.view === 'home' ? 'Home' : listName(listOfRoute(route.from))}
             </button>
-          )}
-          {(route.view === 'item' || route.view === 'person') && (
-            <span className="dt-tools">
-              <button type="button" className="icon hb" onClick={search} aria-label="Tìm kiếm"><SearchIcon size={22} /></button>
-              <button type="button" className="icon hb accent" onClick={() => addHere(which)} aria-label="Thêm mục"><PlusIcon size={22} /></button>
-            </span>
           )}
           {!itemHidden && route.view === 'item' && item && <ItemMenu item={item} onDeleted={() => goUp(route.from)} />}
         </header>
@@ -309,6 +305,13 @@ export default function App() {
           </div>
         </div>
       )}
+      <nav className="tabbar" aria-label="Tab">
+        <button type="button" aria-current={dataView === 'home' ? 'page' : undefined} onClick={goHome}><HomeIcon size={26} />Home</button>
+        <button type="button" aria-current={dataView !== 'home' && which === 'later' ? 'page' : undefined} onClick={() => openList('later')}><BookmarkIcon size={26} />Sẽ xem</button>
+        <button type="button" className="tab-add" onClick={() => (dataView === 'home' ? addAny() : addHere(which))} aria-label="Thêm mục"><PlusIcon size={28} /></button>
+        <button type="button" aria-current={dataView !== 'home' && which === 'done' ? 'page' : undefined} onClick={() => openList('done')}><EyeIcon size={26} />Đã xem</button>
+        <button type="button" onClick={search}><SearchIcon size={26} />Tìm</button>
+      </nav>
       <UndoToast />
     </div>
   );

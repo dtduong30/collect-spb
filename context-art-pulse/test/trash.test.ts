@@ -141,10 +141,11 @@ describe('purge', () => {
 
   it('soft-deletes the item logs with current timestamp', async () => {
     await db.items.put(item('p2', { deletedAt: '2026-06-10T00:00:00.000Z' }));
-    await db.watch_logs.put({ id: 'l1', itemId: 'p2', watchedOn: '2026-01-01', rating: null, rewatch: false, note: '', updatedAt: '', deletedAt: null, seq: 1 } as any);
+    await db.watch_logs.put({ id: 'l1', itemId: 'p2', watchedOn: '2026-01-01', rating: 8, rewatch: false, note: 'hay', updatedAt: '', deletedAt: null, seq: 1 } as any);
     await purge(['p2']);
     const log = await db.watch_logs.get('l1');
     expect(log).toBeDefined();
+    expect([log!.rating, log!.note]).toEqual([null, '']);
     expect(log!.deletedAt).toBeTruthy();
     expect(new Date(log!.deletedAt!).getTime()).toBeGreaterThan(0);
   });
