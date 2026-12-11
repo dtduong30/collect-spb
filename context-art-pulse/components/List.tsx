@@ -10,6 +10,7 @@ import type { Item, WatchLog } from '@/lib/types';
 import Stars from './Stars';
 import { isEditableKey, dialogOpen } from '@/lib/keyboard';
 import { useListFilter } from './ListFilter';
+import { useSwipeRows, type SwipeAct } from './useSwipeRows';
 import './List.css';
 
 type Props = {
@@ -26,13 +27,18 @@ type Props = {
   selecting?: boolean;
 };
 
-type RowActs = { click(e: React.MouseEvent, id: string): void; down(id: string): void; up(): void };
 type RowProps = { it: Item; rating: number | null; current: boolean; picked?: boolean; acts: RowActs; meta: string };
+type RowActs = { click(e: React.MouseEvent, id: string): void; down(id: string): void; up(): void; swipe(id: string, act: SwipeAct): void };
 
 /** One row. Memoized: opening an item or picking one re-renders two rows, not the whole 700-row list. */
 const Row = memo(function Row({ it, rating, current, picked, acts, meta }: RowProps) {
   const dead = it.kind === 'watch' && it.linkState === 'dead';
   return (
+    <div className="sw" data-sw={it.id}>
+    <div className="sw-btns">
+      {it.kind === 'watch' && it.status !== 'done' && <button type="button" data-act="done" onClick={() => acts.swipe(it.id, 'done')}>Đã xem</button>}
+      <button type="button" data-act="del" onClick={() => acts.swipe(it.id, 'del')}>Xoá</button>
+    </div>
     <button
       type="button"
       className={'row' + (dead ? ' lst-dead' : '') + (current ? ' current' : '') + (picked ? ' picked' : '')}
@@ -47,6 +53,7 @@ const Row = memo(function Row({ it, rating, current, picked, acts, meta }: RowPr
       {meta && <span className="why">{meta}</span>}
       <Stars value={rating} />
     </button>
+    </div>
   );
 });
 
@@ -73,10 +80,12 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
     else onOpen(id);
   };
   // row handlers stay the same functions across renders (Row is memoized); they read the latest props through a ref
-  const latest = useRef({ click, startPress, endPress });
-  latest.current = { click, startPress, endPress };
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const swipe = useSwipeRows(rowsRef, !selecting && !(selected && selected.size > 0), (id) => store.items.find((i) => i.id === id), () => endPress());
+  const latest = useRef({ click, startPress, endPress, swipe });
+  latest.current = { click, startPress, endPress, swipe };
   const acts = useMemo<RowActs>(() => ({
-    click: (e, id) => latest.current.click(e, id), down: (id) => latest.current.startPress(id), up: () => latest.current.endPress(),
+    click: (e, id) => latest.current.click(e, id), down: (id) => latest.current.startPress(id), up: () => latest.current.endPress(), swipe: (id, a) => latest.current.swipe(id, a),
   }), []);
   const [q, setQ] = useState('');
   const dq = useDeferredValue(q); // typing stays instant; the 700-row filter runs at lower priority
@@ -103,7 +112,6 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
   }, [base, hay, dq, keepFilter]);
 
   // keyboard navigation on desktop (≥ 900px): ↑/↓ opens prev/next row in Detail via replace history
-  const rowsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!matchMedia('(min-width: 900px)').matches) return;

@@ -33,7 +33,19 @@ input.lst-search { height: 46px; padding: 0 14px; border-radius: 12px; backgroun
 input.lst-search::placeholder { color: var(--dim); }
 input.lst-search:focus { border-color: var(--text); box-shadow: 4px 5px 0 var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 /* long lists: skip layout/paint for rows far off screen */
-.lst .rows > .row, .dia .rows > .row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.lst .rows > .sw, .dia .rows > .row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+/* swipe rows (useSwipeRows): buttons sit behind the row and show only while it is dragged or open */
+.sw { position: relative; overflow: hidden; }
+.sw > .row { position: relative; width: 100%; touch-action: pan-y; }
+.sw.drag > .row, .sw.open > .row { background: var(--bg); }
+.sw-btns { position: absolute; inset: 0 0 0 auto; display: flex; visibility: hidden; }
+.sw.drag .sw-btns, .sw.open .sw-btns { visibility: visible; }
+.sw-btns button { display: grid; place-items: center; width: 88px; padding: 0; border: 0; font-size: 15px; font-weight: 600; }
+.sw-btns [data-act='done'] { background: var(--accent); color: var(--on-accent); }
+.sw-btns [data-act='del'] { background: #e5484d; color: #fff; }
+.sw > .row.sw-snap { transition: transform 220ms cubic-bezier(.23, 1, .32, 1); }
+.sw.gone { height: 0 !important; transition: height 200ms cubic-bezier(.23, 1, .32, 1); }
+@media (prefers-reduced-motion: reduce) { .sw > .row.sw-snap, .sw.gone { transition: none; } }
 
 /* rows run edge to edge; everything else keeps the shared 20px gutter */
 .lst > :not(.rows):not(.lst-group), .lst .label { padding-inline: 20px; }
