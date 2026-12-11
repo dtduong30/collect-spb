@@ -1,18 +1,20 @@
-# STATUS (updated 2026-12-11)
+# STATUS (updated 2026-12-11, late)
 Side: personal
-Stage: 6 ship+docs (art-pulse phone nav + swipe live; device check pending)
-
-## Now
-- master `a5f3c09` pushed = origin; Vercel deployed green; hub `bba3f96` pushed.
-- art-pulse shipped this session: phone bottom tab bar (header Tìm/＋ removed on phone), history `h` keeps ‹ → Home after tab jumps; tombstone GC in daily cron (60 days) + purge blanks log rating/note; Mở link as primary button, Link label above field on phone, person chips like tag chips, Note placeholder, palette status badges, list rows show person · site, search box accent on focus only, tap active tab → top; swipe rows (left: Đã xem/Xoá). 543 tests, tsc green.
-- Worktrees: only `.worktrees/quote-vault` (private data, keep). Prototype archived in `prototypes/_archive/ap-swipe`.
+Stage: 6 ship+docs (amber icon/splash/accent on branch, unmerged; device chec## Now
+- master: `a5f3c09` pushed + local `82dc7ec` and this closeout (unpushed); hub `baf588e` + bump unpushed.
+- Branch `orch/ap-icon` (worktree `.worktrees/ap-icon`) `39588fd`, NOT merged: "Chữ A" pulse icon on amber #ffa424, maskable + favicon (svg/png32), 11 iOS splash images + manifest background_color amber, OG 1200×630, app accent → #ffa424. 543 tests, build green, screenshots checked.
+- Earlier this session (live): phone tab bar, swipe rows, tombstone GC, detail/list polish.
+- Prototype `prototypes/ap-icon` (VERDICT.md written); archive it after merge.
 
 ## Next
-1. iPhone check on prod (open app twice for the new SW): tab bar, swipe feel in real Safari (vertical scroll vs swipe), undo toasts, Mở link on item `i_h8p8qbx0q1sb3ms50kvxz133dz` (does its Link start with `https://`?).
-2. After 03:00 UTC: check `/api/cron` result in Vercel logs (`purged` count) once.
-3. Desktop check: ↑/↓ list, heatmap keys; quote-vault shortcuts.
-4. RUNBOOK §3 (art-pulse): retire old sources by hand.
-5. Optional: iPad portrait gets the phone layout with a full-width tab bar; cap it (~1 CSS line) if used.
+1. Merge `orch/ap-icon` → master, push collect-spb, then hub with `git push --recurse-submodules=check`; remove worktree ap-icon (unlink node_modules first), archive prototype.
+2. iPhone check on prod: delete + re-add to home screen (icon is captured at install), see amber splash; tab bar, swipe feel, undo toasts, Mở link on item `i_h8p8qbx0q1sb3ms50kvxz133dz`. Paste link in a chat app → OG preview shows.
+3. After 03:00 UTC: check `/api/cron` result in Vercel logs (`purged` count) once.
+4. Desktop check: ↑/↓ list, heatmap keys; quote-vault shortcuts.
+5. RUNBOOK §3 (art-pulse): retire old sources by hand.
+6. Optional: iPad portrait tab-bar cap (~1 CSS line).
+
+) if used.
 
 ## Open
 - art-pulse PIN screen (Lock.tsx) is still a div, not a dialog — deferred.
