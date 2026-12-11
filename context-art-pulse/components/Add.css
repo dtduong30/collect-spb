@@ -15,7 +15,7 @@
 @media (hover: hover) { .add-cancel:hover { border-color: var(--dim); } }
 .add-lock { width: 44px; min-width: 44px; height: 44px; margin-inline-end: auto; color: var(--dim); }
 .add-lock.on { color: var(--accent); border-color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); }
-.add-save { --sk-card: var(--accent); --sk-ink: var(--on-accent); --sk-sh: 4px 5px 0 #7a3d00; }
+.add-save { --sk-card: var(--accent); --sk-ink: var(--on-accent); --sk-sh: 4px 5px 0 #7a4e10; }
 @keyframes add-in { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 
 @media (max-width: 899.98px) {

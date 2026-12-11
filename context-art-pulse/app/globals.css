@@ -8,14 +8,14 @@
 
 :root {
   color-scheme: dark;
-  --bg: #14181c; --panel: #1b2026; --line: #2c3440; --text: #d8e0e8; --dim: #8899aa; --accent: #ff8000; --on-accent: #14181c;
+  --bg: #14181c; --panel: #1b2026; --line: #2c3440; --text: #d8e0e8; --dim: #8899aa; --accent: #ffa424; --on-accent: #14181c;
   --sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --spring: cubic-bezier(.3, 1.6, .5, 1);
   --t: 200ms;
   /* Sakuga VFX palette mapped onto ours (public/sakuga-vfx, MIT) */
   --sk-ink: var(--text); --sk-card: var(--panel); --sk-dim: var(--dim); --sk-track: var(--line);
-  --sk-acc: var(--accent); --sk-soft: #7a3d00; --sk-sh: 5px 6px 0 var(--accent);
+  --sk-acc: var(--accent); --sk-soft: #7a4e10; --sk-sh: 5px 6px 0 var(--accent);
   --sk-pri: var(--accent); --sk-pri-ink: var(--on-accent); --sk-on-pri: var(--on-accent);
   --sk-bw: 2.4px; --sk-r: 12px;
   --side-w: 232px;
@@ -52,7 +52,7 @@ h1, h2 { margin: 0; }
   font: 500 13px/1 var(--sans); letter-spacing: 0; transition: color var(--t), border-color var(--t), background var(--t), transform var(--t) var(--spring); }
 .chip:hover { color: var(--text); border-color: var(--dim); }
 .chip:active { transform: scale(.95); }
-.chip.on { color: var(--accent); border-color: var(--accent); background: rgba(255, 128, 0, .1); }
+.chip.on { color: var(--accent); border-color: var(--accent); background: rgba(255, 164, 36, .1); }
 .chip.more { color: var(--text); border-style: dashed; font-family: var(--mono); font-size: 12px; }
 
 /* phone: keep tap targets ≥ 44px (like the detail chips) */
