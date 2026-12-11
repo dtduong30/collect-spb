@@ -4,6 +4,7 @@ import type { Store, Which } from '@/lib/views';
 import { listOf, searchText, shownRating, titleOf } from '@/lib/views';
 import { useMode, visible } from '@/lib/mode';
 import { fold } from '@/lib/fold';
+import { siteOf } from '@/lib/parse';
 import { weightedPick } from '@/lib/discover';
 import type { Item, WatchLog } from '@/lib/types';
 import Stars from './Stars';
@@ -26,10 +27,10 @@ type Props = {
 };
 
 type RowActs = { click(e: React.MouseEvent, id: string): void; down(id: string): void; up(): void };
-type RowProps = { it: Item; rating: number | null; current: boolean; picked?: boolean; acts: RowActs };
+type RowProps = { it: Item; rating: number | null; current: boolean; picked?: boolean; acts: RowActs; meta: string };
 
 /** One row. Memoized: opening an item or picking one re-renders two rows, not the whole 700-row list. */
-const Row = memo(function Row({ it, rating, current, picked, acts }: RowProps) {
+const Row = memo(function Row({ it, rating, current, picked, acts, meta }: RowProps) {
   const dead = it.kind === 'watch' && it.linkState === 'dead';
   return (
     <button
@@ -43,10 +44,14 @@ const Row = memo(function Row({ it, rating, current, picked, acts }: RowProps) {
       onContextMenu={(e) => { if (picked !== undefined) e.preventDefault(); }}
     >
       <span className="t">{titleOf(it)}</span>
+      {meta && <span className="why">{meta}</span>}
       <Stars value={rating} />
     </button>
   );
 });
+
+/** dim right-hand hint, like Liên quan: first person · site name */
+const rowMeta = (it: Item, s: Store) => [s.people.get(it.people[0])?.name, it.url ? siteOf(it.url).name : null].filter(Boolean).join(' · ');
 
 const sameWhich = (a: Props['which'], b: Props['which']) => (typeof a === 'string' || typeof b === 'string' ? a === b : a.filter === b.filter);
 
@@ -157,7 +162,7 @@ function List({ store, which, selectedId, onOpen, onOpenReplace, selected, onTog
       {filterPanel}
       <div className="rows" ref={rowsRef}>
         {rows.map((it) => (
-          <Row key={it.id} it={it} rating={ratings.get(it.id) ?? null} current={selectedId === it.id}
+          <Row key={it.id} it={it} meta={rowMeta(it, store)} rating={ratings.get(it.id) ?? null} current={selectedId === it.id}
             picked={selected ? selected.has(it.id) : undefined} acts={acts} />
         ))}
       </div>

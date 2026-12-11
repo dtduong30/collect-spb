@@ -146,6 +146,9 @@ export default function App() {
       history.replaceState({ up, h }, '');
     }
   };
+  // tab tapped again: scroll its view to the top (iOS)
+  const toTop = () => document.querySelector(`.app > .${route.view === 'home' ? 'home' : 'list'}`)?.scrollTo({ top: 0, behavior: 'smooth' });
+  const tabList = (w: ListWhich) => (route.view === 'list' && route.which === w ? toTop() : openList(w));
   const goHome = () => { const n = history.state?.h; if (n) history.go(-n); else go({ view: 'home' }); };
   // ‹ button; a deep link has no history to walk back, so it swaps in the target instead
   const goUp = (to: Route) => { const n = history.state?.up; if (n) history.go(-n); else location.replace(toHash(to)); };
@@ -306,10 +309,10 @@ export default function App() {
         </div>
       )}
       <nav className="tabbar" aria-label="Tab">
-        <button type="button" aria-current={dataView === 'home' ? 'page' : undefined} onClick={goHome}><HomeIcon size={26} />Home</button>
-        <button type="button" aria-current={dataView !== 'home' && which === 'later' ? 'page' : undefined} onClick={() => openList('later')}><BookmarkIcon size={26} />Sẽ xem</button>
+        <button type="button" aria-current={dataView === 'home' ? 'page' : undefined} onClick={() => (dataView === 'home' ? toTop() : goHome())}><HomeIcon size={26} />Home</button>
+        <button type="button" aria-current={dataView !== 'home' && which === 'later' ? 'page' : undefined} onClick={() => tabList('later')}><BookmarkIcon size={26} />Sẽ xem</button>
         <button type="button" className="tab-add" onClick={() => (dataView === 'home' ? addAny() : addHere(which))} aria-label="Thêm mục"><PlusIcon size={28} /></button>
-        <button type="button" aria-current={dataView !== 'home' && which === 'done' ? 'page' : undefined} onClick={() => openList('done')}><EyeIcon size={26} />Đã xem</button>
+        <button type="button" aria-current={dataView !== 'home' && which === 'done' ? 'page' : undefined} onClick={() => tabList('done')}><EyeIcon size={26} />Đã xem</button>
         <button type="button" onClick={search}><SearchIcon size={26} />Tìm</button>
       </nav>
       <UndoToast />

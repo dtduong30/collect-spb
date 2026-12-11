@@ -63,6 +63,13 @@
 .dt-tag { gap: 6px; }
 .dt-tag .dt-x { color: var(--dim); font-size: 15px; line-height: 1; opacity: .6; transition: opacity var(--t); }
 .dt-tag:hover .dt-x { opacity: 1; color: var(--text); }
+/* person chip = tag chip, but two targets: the name opens the person, × removes */
+.dt-person { padding: 0; gap: 0; color: var(--text); }
+.dt-person > button { align-self: stretch; padding: 0 6px 0 12px; color: inherit; }
+.dt-person > .dt-x { padding: 0 12px 0 4px; color: var(--dim); font-size: 15px; }
+/* Mở link / Tìm Google is the main action of a watch item: filled, first */
+.dt-actions .dt-link { order: -1; min-height: 48px; padding: 0 22px; background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+  font: 600 16px/1 var(--sans); letter-spacing: 0; text-transform: none; }
 .dt-add { min-width: 32px; justify-content: center; font-size: 16px; border-style: dashed; }
 .dt-section .ti { margin-top: 8px; }
 .dt-format-row > .label { flex: 0 0 92px; } /* chips line up with the LINK field */
@@ -76,7 +83,6 @@
 
 .dt-rel { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; text-align: left; }
 .dt-rel .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dt-rel .why { font: 12px/1.3 var(--mono); color: var(--dim); max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-note-page .dt-related { flex: none; }
 
 /* phone: the compact .dt-* elements would otherwise stay under 44px (the base rules are smaller) */
@@ -84,4 +90,5 @@
   .dt-pill { min-height: 44px; }
   .dt-link { min-height: 44px; }
   .dt-add { min-width: 44px; }
+  .dt-field-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } /* label above: the URL gets the full width */
 }

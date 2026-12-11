@@ -32,7 +32,8 @@ type Props = {
 };
 
 const KIND: Record<Item['kind'], string> = { watch: 'XEM', site: 'SITE', note: 'NOTE' };
-const itemRow = (it: Item): PaletteItem => ({ type: 'item', id: it.id, label: titleOf(it), kind: KIND[it.kind], archived: !!it.archived });
+const STATUS: Record<string, string> = { later: 'SẼ XEM', watching: 'ĐANG XEM', done: 'ĐÃ XEM' };
+const itemRow = (it: Item): PaletteItem => ({ type: 'item', id: it.id, label: titleOf(it), kind: (it.status && STATUS[it.status]) || KIND[it.kind], archived: !!it.archived });
 const phone = () => matchMedia('(max-width: 899.98px)').matches;
 
 /**

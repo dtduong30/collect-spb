@@ -274,11 +274,9 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
           <span className="label">Diễn viên</span>
           <div className="dt-pills">
             {item.people.map((p) => (
-              <span key={p} className="dt-pill-item">
-                <button type="button" className="pill dt-pill" onClick={() => onPerson(p)}>
-                  <span className="label">{store.people.get(p)?.name ?? p}</span>
-                </button>
-                <button type="button" className="dt-pill-x" aria-label="×" onClick={async () => {
+              <span key={p} className="chip dt-person">
+                <button type="button" onClick={() => onPerson(p)}>{store.people.get(p)?.name ?? p}</button>
+                <button type="button" className="dt-x" aria-label="Bỏ" onClick={async () => {
           const undo = await removePersonFrom(item.id, p);
           showUndo(undo, 'Đã bỏ người');
         }}>×</button>
@@ -292,7 +290,7 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
         </div>
         <div className="dt-section">
           <span className="label">Note</span>
-          <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
+          <textarea ref={noteRef} className="dt-note" placeholder="Thêm ghi chú" defaultValue={item.note}
             onBlur={saveNote} />
         </div>
         {store.logs.some((l) => l.itemId === item.id) && (
@@ -356,7 +354,7 @@ export default function Detail({ store, id, onPerson, onItem }: Props) {
         {tagRow}
         <div className="dt-section">
           <span className="label">Note</span>
-          <textarea ref={noteRef} className="dt-note" defaultValue={item.note}
+          <textarea ref={noteRef} className="dt-note" placeholder="Thêm ghi chú" defaultValue={item.note}
             onBlur={saveNote} />
         </div>
         {onItem && (siteQ || (onSite && onSite.later.length + onSite.done.length > 0)) && (

@@ -28,10 +28,10 @@
 
 /* native search box in the Sakuga look (a sakuga-input kept the animation clock running on every screen) */
 input.lst-search { height: 46px; padding: 0 14px; border-radius: 12px; background: var(--panel); color: var(--text);
-  border: 2px solid color-mix(in srgb, var(--text) 80%, transparent); box-shadow: 4px 5px 0 var(--accent);
+  border: 2px solid var(--line); transition: border-color var(--t), box-shadow var(--t);
   font: 16px/1.2 var(--sans); outline: none; -webkit-appearance: none; appearance: none; }
 input.lst-search::placeholder { color: var(--dim); }
-input.lst-search:focus-visible { border-color: var(--text); box-shadow: 4px 5px 0 var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+input.lst-search:focus { border-color: var(--text); box-shadow: 4px 5px 0 var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 /* long lists: skip layout/paint for rows far off screen */
 .lst .rows > .row, .dia .rows > .row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
 
