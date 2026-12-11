@@ -37,3 +37,10 @@
 - [ruling] art-pulse folder links (Mega/Drive/Yandex/Fshare…) show in Thư mục AND in their status list; one shared ≡ filter (format + tag-group chips) on every tab with tags; People = search only (author, 2026-12-06).
 - [trap] art-pulse copy audit test fails UI labels over 3 words ("Lọc link trên site này" → "Lọc link").
 - [trap] zsh: unquoted `grep --include=*.sql` errors "no matches found"; quote the glob.
+- [trap] Two `next dev` servers in the same folder share `.next` and break each other (`ENOENT .next/server/app/api/sync/route.js`): run one per folder.
+- [trap] art-pulse on iPhone via `http://<LAN IP>:3000` cannot log in: the session cookie is `secure: true` and Safari drops it on http; `crypto.subtle` (PIN) is missing too. Test phones on a Vercel Preview (https) instead.
+- [cmd] Real touch in Playwright: `ctx.newCDPSession(page)` + `Input.dispatchTouchEvent` (touchStart/Move/End) gives pointerType 'touch'. Next's dev "N" badge covers the bottom-left tab; click it with `dispatchEvent('click')`.
+- [trap] Scratchpad files (UI harness check.mjs, cookie ap.env) vanished mid-session; regenerate the cookie with `npx tsx` + `signSession(secret)` from lib/auth.ts.
+- [decision] art-pulse phone nav (2026-12-10): bottom tab bar Home · Sẽ xem · ＋ · Đã xem · Tìm; header Tìm/＋ removed on phones. Search tab trailing per Apple HIG; centre ＋ is a deliberate exception (most frequent action).
+- [decision] art-pulse row swipe = variant "1 hướng" (prototypes/_archive/ap-swipe/VERDICT.md): left only, reveals Đã xem/Xoá, long swipe = Đã xem, Xoá needs a tap; right swipe free for edge-back.
+- [decision] Tombstone GC (lib/gc.ts, daily cron): hard-deletes rows soft-deleted > 60 days; safe because clients reconcile via /api/ids. Ceiling: a device offline > 60 days with an unsent edit re-creates the row.

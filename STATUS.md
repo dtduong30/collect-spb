@@ -1,18 +1,18 @@
-# STATUS (updated 2026-12-07)
+# STATUS (updated 2026-12-11)
 Side: personal
-Stage: 6 ship+docs (art-pulse list/search/filter batch live; device checks pending)
+Stage: 6 ship+docs (art-pulse phone nav + swipe live; device check pending)
 
 ## Now
-- master `634f29d` pushed = origin; Vercel deployed green. Hub at f5d5e0f.
-- art-pulse this session: filter box on site page, palette fuzzy search by site, "+ Tạo site" chip in Add, phone palette search bar fix, search boxes on Sites/Diễn viên, list search matches site name, new Thư mục tab (folder links by service), shared ≡ filter (ListFilter.tsx) on List/Đã xem/Sites/Thư mục. 542 tests, tsc green.
-- Worktrees: only `.worktrees/quote-vault` (private data, keep).
+- master `a5f3c09` pushed = origin; Vercel deployed green; hub `bba3f96` pushed.
+- art-pulse shipped this session: phone bottom tab bar (header Tìm/＋ removed on phone), history `h` keeps ‹ → Home after tab jumps; tombstone GC in daily cron (60 days) + purge blanks log rating/note; Mở link as primary button, Link label above field on phone, person chips like tag chips, Note placeholder, palette status badges, list rows show person · site, search box accent on focus only, tap active tab → top; swipe rows (left: Đã xem/Xoá). 543 tests, tsc green.
+- Worktrees: only `.worktrees/quote-vault` (private data, keep). Prototype archived in `prototypes/_archive/ap-swipe`.
 
 ## Next
-1. Mở link not clickable on desktop for item `i_h8p8qbx0q1sb3ms50kvxz133dz`: ask author if its Link starts with `https://`. Playwright shows https links open fine. If scheme missing: `normLink` in Detail `saveUrl` + href.
-2. iPhone check (reopen app twice for new SW): ≡ filter panel scroll, long-press tag regroup, add-site chip, palette search bar; plus older items (Add sheet, selection bar, undo toasts).
-3. Desktop check: ↑/↓ through list, heatmap arrows; quote-vault shortcuts.
+1. iPhone check on prod (open app twice for the new SW): tab bar, swipe feel in real Safari (vertical scroll vs swipe), undo toasts, Mở link on item `i_h8p8qbx0q1sb3ms50kvxz133dz` (does its Link start with `https://`?).
+2. After 03:00 UTC: check `/api/cron` result in Vercel logs (`purged` count) once.
+3. Desktop check: ↑/↓ list, heatmap keys; quote-vault shortcuts.
 4. RUNBOOK §3 (art-pulse): retire old sources by hand.
-5. Optional: purge soft-deleted rows on prod (recipe in FACTS); reset Neon `dev` from `production`.
+5. Optional: iPad portrait gets the phone layout with a full-width tab bar; cap it (~1 CSS line) if used.
 
 ## Open
 - art-pulse PIN screen (Lock.tsx) is still a div, not a dialog — deferred.
